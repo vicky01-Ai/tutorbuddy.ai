@@ -1,26 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
+
 @import "tailwindcss";
 
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --primary: #2366F2;
+  --primary-hover: #1D55D8;
+  --primary-deep: #2564CE;
+  --primary-soft: #D8E3F9;
+  --primary-50: #E2EFFF;
+  --bg-page: #EDECF1;
+  --bg-sidebar: #F5F6F1;
+  --surface: #FFFFFF;
+  --streak-bg: #FFECC4;
+  --xp-bg: #E8EEFA;
+  --success: #2E9E57;
+  --success-bg: #E7F5E8;
+  --danger: #D64545;
+  --danger-bg: #FDE8E5;
+  --text: #08101B;
+  --text-muted: #515A6B;
+  --border: #DEE1E8;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+[data-theme="dark"] {
+  --primary: #6B9BFF;
+  --primary-soft: #1C2745;
+  --bg-page: #0F1320;
+  --bg-sidebar: #131828;
+  --surface: #181D2E;
+  --text: #EEF1F8;
+  --text-muted: #97A0B5;
+  --border: #2A3148;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text);
+  font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
 }
