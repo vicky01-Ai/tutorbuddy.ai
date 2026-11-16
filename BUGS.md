@@ -44,3 +44,28 @@
 - **What it was**: Pages rendered completely unstyled because Next.js 16 / Turbopack did not process Tailwind v4 without PostCSS configuration, and `tailwind.config.ts` tokens were ignored.
 - **How found**: Visual verification by coordinator on http://localhost:3000/signup showing unstyled native inputs and huge SVG logo.
 - **How fixed**: Switched to stable `tailwindcss@^3.4.17` with `postcss` and `autoprefixer`. Removed `@tailwindcss/turbopack`. Created `postcss.config.mjs`, configured standard `@tailwind base; @tailwind components; @tailwind utilities;` in `app/globals.css`, and confirmed design tokens in `tailwind.config.ts`. Verified styling via Playwright screenshot generation and test suites.
+
+### Bug 10: Filename traversal regex left consecutive dots
+- **What it was**: `validateDocumentFile` stripped directory separators `/` and `\` from `../../etc/passwd<script>.pdf`, leaving `....etcpasswdscript.pdf` which still contained `..`.
+- **How found**: Unit test `tests/unit/file-validation.test.ts`.
+- **How fixed**: Updated `validateDocumentFile` to use `path.basename` to extract base filename and added `.replace(/\.{2,}/g, '.')` to strip consecutive dots.
+
+### Bug 11: Playwright skipped test condition in `documents.spec.ts`
+- **What it was**: `documents.spec.ts` evaluated `process.env.NEXT_PUBLIC_SUPABASE_URL` which was undefined in the test process runner, causing `!undefined` to evaluate to `true` and attempting live signup without credentials.
+- **How found**: Running `npm run test:e2e`.
+- **How fixed**: Added `.env.local` reader using `fs.readFileSync` matching `auth.spec.ts`, and moved `test.skip(!isRealSupabase)` into the test body.
+
+### Bug 12: Phosphor icons context error in Next.js Server Components
+- **What it was**: Production build `npm run build` failed during page data collection on `/chat` with `TypeError: (0 , b.createContext) is not a function` because `@phosphor-icons/react` imports React Context which is disallowed in Server Components without `'use client'`.
+- **How found**: Running `npm run build`.
+- **How fixed**: Converted `app/(app)/chat/page.tsx` and `app/(app)/quiz/page.tsx` to client components with `'use client'`, using `useSearchParams` inside `<Suspense>` boundaries.
+
+### Bug 13: `UploadModal` variable hoisting violation in ESLint
+- **What it was**: `startUpload` was referenced in `handleFiles` before its declaration, triggering `react-hooks/immutability` ESLint error.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Declared `startUpload` before `handleFiles` and wrapped in `useCallback`.
+
+### Bug 14: Cascading render warning in `DocumentProvider.tsx`
+- **What it was**: ESLint `react-hooks/set-state-in-effect` flagged `setCurrentDocIdState` called directly inside `useEffect`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Wrapped `setCurrentDocIdState` updates inside `requestAnimationFrame`.
