@@ -39,3 +39,8 @@
 - **What it was**: Turbopack CSS parser issued warnings for `@tailwind` / `@config` directives under Tailwind CSS v4.
 - **How found**: WebServer logs during Playwright E2E run.
 - **How fixed**: Used `@import "tailwindcss";` and native CSS custom properties in `app/globals.css`.
+
+### Bug 9: Tailwind CSS v4 styling not applied (unstyled HTML elements)
+- **What it was**: Pages rendered completely unstyled because Next.js 16 / Turbopack did not process Tailwind v4 without PostCSS configuration, and `tailwind.config.ts` tokens were ignored.
+- **How found**: Visual verification by coordinator on http://localhost:3000/signup showing unstyled native inputs and huge SVG logo.
+- **How fixed**: Switched to stable `tailwindcss@^3.4.17` with `postcss` and `autoprefixer`. Removed `@tailwindcss/turbopack`. Created `postcss.config.mjs`, configured standard `@tailwind base; @tailwind components; @tailwind utilities;` in `app/globals.css`, and confirmed design tokens in `tailwind.config.ts`. Verified styling via Playwright screenshot generation and test suites.
