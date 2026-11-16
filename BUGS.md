@@ -1,0 +1,2 @@
+# TutorBuddy AI — Bug Log
+
