@@ -159,12 +159,12 @@ export function Hero3DScene() {
 
     // Animation Loop
     let animId: number
-    const clock = new THREE.Clock()
+    const startTime = performance.now()
 
     const animate = () => {
       animId = requestAnimationFrame(animate)
 
-      const elapsedTime = clock.getElapsedTime()
+      const elapsedTime = (performance.now() - startTime) / 1000
 
       // Mouse smoothing
       targetX += (mouseX - targetX) * 0.05

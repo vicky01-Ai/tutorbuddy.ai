@@ -157,42 +157,83 @@ create policy "Users can delete own document pages"
   on public.document_pages for delete
   using (auth.uid() = user_id);
 
--- 7. Private Storage Bucket "documents"
-insert into storage.buckets (id, name, public)
-values ('documents', 'documents', false)
-on conflict (id) do nothing;
+-- 7. Private Storage Bucket "documents" (STRICTLY PRIVATE)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'documents',
+  'documents',
+  false,
+  20971520, -- 20 MB limit
+  array[
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain'
+  ]
+)
+on conflict (id) do update set
+  public = false,
+  file_size_limit = 20971520,
+  allowed_mime_types = array[
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain'
+  ];
 
--- 8. Storage RLS Policies (User can only access files in folder named with their user_id)
+-- 8. Storage RLS Policies
+alter table storage.objects enable row level security;
+
 drop policy if exists "Users can read own documents from storage" on storage.objects;
-create policy "Users can read own documents from storage"
+drop policy if exists "Users can view and download own documents from storage" on storage.objects;
+drop policy if exists "Users can upload own documents to storage" on storage.objects;
+drop policy if exists "Users can update own documents in storage" on storage.objects;
+drop policy if exists "Users can delete own documents from storage" on storage.objects;
+
+-- Policy: Read/Download — only user's own folder {auth.uid()}
+create policy "Users can view and download own documents from storage"
   on storage.objects for select
+  to authenticated
   using (
-    bucket_id = 'documents'
-    and (storage.foldername(name))[1] = auth.uid()::text
+    bucket_id = 'documents' and
+    (
+      (storage.foldername(name))[1] = auth.uid()::text or
+      name like (auth.uid()::text || '/%')
+    )
   );
 
-drop policy if exists "Users can upload own documents to storage" on storage.objects;
+-- Policy: Upload — only into user's own folder {auth.uid()}
 create policy "Users can upload own documents to storage"
   on storage.objects for insert
+  to authenticated
   with check (
-    bucket_id = 'documents'
-    and (storage.foldername(name))[1] = auth.uid()::text
+    bucket_id = 'documents' and
+    (
+      (storage.foldername(name))[1] = auth.uid()::text or
+      name like (auth.uid()::text || '/%')
+    )
   );
 
-drop policy if exists "Users can update own documents in storage" on storage.objects;
+-- Policy: Update — only inside user's own folder {auth.uid()}
 create policy "Users can update own documents in storage"
   on storage.objects for update
+  to authenticated
   using (
-    bucket_id = 'documents'
-    and (storage.foldername(name))[1] = auth.uid()::text
+    bucket_id = 'documents' and
+    (
+      (storage.foldername(name))[1] = auth.uid()::text or
+      name like (auth.uid()::text || '/%')
+    )
   );
 
-drop policy if exists "Users can delete own documents from storage" on storage.objects;
+-- Policy: Delete — only inside user's own folder {auth.uid()}
 create policy "Users can delete own documents from storage"
   on storage.objects for delete
+  to authenticated
   using (
-    bucket_id = 'documents'
-    and (storage.foldername(name))[1] = auth.uid()::text
+    bucket_id = 'documents' and
+    (
+      (storage.foldername(name))[1] = auth.uid()::text or
+      name like (auth.uid()::text || '/%')
+    )
   );
 -- ==============================================================================
 -- TutorBuddy AI — Step 3: Chat, Highlights & AI Rate Limiting Migration
