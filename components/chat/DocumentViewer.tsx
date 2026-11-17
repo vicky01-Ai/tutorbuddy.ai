@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback } from 'react'
+import dynamic from 'next/dynamic'
 import {
   MagnifyingGlassPlus,
   MagnifyingGlassMinus,
@@ -14,7 +15,22 @@ import {
   BookOpen,
 } from '@phosphor-icons/react'
 import type { DocumentRow } from '@/app/actions/documents'
-import { getDocumentDownloadUrl, getDocumentViewUrl } from '@/app/actions/documents'
+import { getDocumentDownloadUrl } from '@/app/actions/documents'
+
+const PdfCanvasViewer = dynamic(
+  () => import('./PdfCanvasViewer').then(mod => mod.PdfCanvasViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex flex-col items-center justify-center p-12 gap-3">
+        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+        <p className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+          Loading original PDF viewer...
+        </p>
+      </div>
+    ),
+  }
+)
 
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'orange'
 
@@ -61,39 +77,11 @@ export function DocumentViewer({
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
   const [noteSavedFeedback, setNoteSavedFeedback] = useState(false)
 
-  // Original PDF viewing state
-  const [documentViewUrl, setDocumentViewUrl] = useState<string | null>(null)
+  // View mode: PDF mode for PDFs, Study Text for others
   const [viewMode, setViewMode] = useState<'pdf' | 'text'>(doc.type === 'pdf' ? 'pdf' : 'text')
-  const [isLoadingPdf, setIsLoadingPdf] = useState(doc.type === 'pdf')
 
   const viewerContainerRef = useRef<HTMLDivElement>(null)
   const totalPages = Math.max(doc.page_count || 1, pages.length || 1)
-
-  // 1. Fetch signed URL for original PDF viewing
-  useEffect(() => {
-    let isMounted = true
-    if (doc.type === 'pdf') {
-      getDocumentViewUrl(doc.id)
-        .then(res => {
-          if (!isMounted) return
-          if (res.url) {
-            setDocumentViewUrl(res.url)
-            setViewMode('pdf')
-          } else {
-            setViewMode('text')
-          }
-        })
-        .catch(() => {
-          if (isMounted) setViewMode('text')
-        })
-        .finally(() => {
-          if (isMounted) setIsLoadingPdf(false)
-        })
-    }
-    return () => {
-      isMounted = false
-    }
-  }, [doc.id, doc.type])
 
   // 2. Fetch saved highlights
   const fetchHighlights = useCallback(async () => {
@@ -315,29 +303,27 @@ export function DocumentViewer({
 
         {/* Zoom & Download */}
         <div className="flex items-center gap-2">
-          {viewMode === 'text' && (
-            <div className="flex items-center border rounded-lg bg-surface" style={{ borderColor: 'var(--border)' }}>
-              <button
-                onClick={() => setZoom(z => Math.max(70, z - 10))}
-                aria-label="Zoom out"
-                className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <MagnifyingGlassMinus size={16} />
-              </button>
-              <span className="text-xs px-2 font-mono font-medium" style={{ color: 'var(--text)' }}>
-                {zoom}%
-              </span>
-              <button
-                onClick={() => setZoom(z => Math.min(150, z + 10))}
-                aria-label="Zoom in"
-                className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <MagnifyingGlassPlus size={16} />
-              </button>
-            </div>
-          )}
+          <div className="flex items-center border rounded-lg bg-surface" style={{ borderColor: 'var(--border)' }}>
+            <button
+              onClick={() => setZoom(z => Math.max(70, z - 10))}
+              aria-label="Zoom out"
+              className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <MagnifyingGlassMinus size={16} />
+            </button>
+            <span className="text-xs px-2 font-mono font-medium" style={{ color: 'var(--text)' }}>
+              {zoom}%
+            </span>
+            <button
+              onClick={() => setZoom(z => Math.min(150, z + 10))}
+              aria-label="Zoom in"
+              className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <MagnifyingGlassPlus size={16} />
+            </button>
+          </div>
 
           <button
             onClick={handleDownload}
@@ -352,37 +338,24 @@ export function DocumentViewer({
       </div>
 
       {/* Main Document Content Canvas */}
-      {viewMode === 'pdf' && documentViewUrl ? (
-        <div className="flex-1 w-full h-full bg-zinc-200 dark:bg-zinc-950 p-2 sm:p-4 flex flex-col items-center overflow-hidden">
+      {viewMode === 'pdf' ? (
+        <div className="flex-1 w-full h-full flex flex-col items-center overflow-hidden">
           <div
-            className="w-full h-full max-w-5xl bg-white dark:bg-zinc-900 rounded-xl shadow-lg border overflow-hidden flex flex-col"
-            style={{ borderColor: 'var(--border)' }}
+            className="w-full flex items-center justify-between px-4 py-2 border-b text-xs font-semibold flex-shrink-0"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-page)' }}
           >
-            <div
-              className="flex items-center justify-between px-4 py-2 border-b text-xs font-semibold"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-page)' }}
-            >
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span style={{ color: 'var(--text)' }}>Original PDF Visual View</span>
-              </div>
-              <span style={{ color: 'var(--text-muted)' }}>Page {currentPage} of {totalPages}</span>
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span style={{ color: 'var(--text)' }}>Original Visual PDF</span>
             </div>
-
-            <iframe
-              key={`${doc.id}-p${currentPage}`}
-              src={`${documentViewUrl}#page=${currentPage}&toolbar=1&navpanes=0`}
-              title={doc.name}
-              className="w-full flex-1 border-0 min-h-[600px] bg-white"
-            />
+            <span style={{ color: 'var(--text-muted)' }}>Page {currentPage} of {totalPages}</span>
           </div>
-        </div>
-      ) : isLoadingPdf ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8">
-          <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-          <p className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-            Loading original PDF viewer...
-          </p>
+
+          <PdfCanvasViewer
+            documentId={doc.id}
+            currentPage={currentPage}
+            zoom={zoom}
+          />
         </div>
       ) : (
         /* Study Text Mode (Selectable Highlights & Notes) */

@@ -18,7 +18,7 @@ if (!apiKey) {
 const google = createGoogleGenerativeAI({ apiKey })
 
 async function runSmoke() {
-  const model = google('gemini-3.5-flash-lite')
+  const model = google('gemini-flash-lite-latest')
 
   console.log('--- TEST 1: Live Gemini API Case 3 (Topic not in document) ---')
   const systemPrompt3 = `You are TutorBuddy AI, an expert, friendly teacher.

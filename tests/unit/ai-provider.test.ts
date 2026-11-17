@@ -34,7 +34,7 @@ describe('getLLMModel provider abstraction', () => {
 
     const result = getLLMModel()
     expect(result.provider).toBe('gemini')
-    expect(result.modelName).toBe('gemini-3.5-flash-lite')
+    expect(result.modelName).toBe('gemini-flash-lite-latest')
   })
 
   it('initializes Anthropic provider model when ANTHROPIC_API_KEY is present', () => {

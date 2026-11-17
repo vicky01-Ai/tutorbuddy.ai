@@ -41,8 +41,8 @@ export function getLLMModel(): ModelProviderResult {
 
   const google = createGoogleGenerativeAI({ apiKey })
   return {
-    model: google('gemini-3.5-flash-lite'),
+    model: google('gemini-flash-lite-latest'),
     provider: 'gemini',
-    modelName: 'gemini-3.5-flash-lite',
+    modelName: 'gemini-flash-lite-latest',
   }
 }

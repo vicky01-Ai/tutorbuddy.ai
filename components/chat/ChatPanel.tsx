@@ -83,9 +83,9 @@ export function ChatPanel({
               {
                 id: 'welcome',
                 role: 'assistant',
-                content: `Hello! I'm your **TutorBuddy AI** tutor. I've read **"${documentName}"** and I'm ready to teach you.
+                content: `Ready to help you master **"${documentName}"**!
 
-I follow a **Document-First Hybrid** approach: I always teach directly from your document with page citations [p. N]. If a concept is tricky, I provide simpler analogies and real-world examples, and if you ask about topics beyond the document, I'll explain them using general knowledge!`,
+I follow a **Document-First** approach: I explain directly from your document with page citations [p. N], share intuitive real-world analogies, and provide extra context whenever helpful!`,
                 citations: [1],
                 matchType: 'full',
               },
@@ -571,10 +571,11 @@ I follow a **Document-First Hybrid** approach: I always teach directly from your
         style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
       >
         {[
-          'Data visualization ke foundations samjhao',
+          'Is document ke main points samjhao',
           'Is concept ko aur asaan bhasha me samjhao',
-          'Can you explain with another analogy?',
-          'Summary of key takeaways',
+          'Key terms aur unke definitions batao',
+          'Ek real-life analogy ke saath explain karo',
+          'Mujhse ek quick test sawal poocho',
         ].map(chip => (
           <button
             key={chip}
