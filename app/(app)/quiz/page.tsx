@@ -1,65 +1,66 @@
-'use client'
-
-import { Suspense } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { ArrowLeft, Trophy } from '@phosphor-icons/react'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { QuizArena } from '@/components/quiz/QuizArena'
+import type { DocumentRow } from '@/app/actions/documents'
+import { Plus, Trophy } from '@phosphor-icons/react/dist/ssr'
 
-function QuizContent() {
-  const searchParams = useSearchParams()
-  const doc = searchParams.get('doc')
+export default async function QuizPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ doc?: string }>
+}) {
+  const { doc: docIdQuery } = await searchParams
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
 
-  return (
-    <div className="max-w-4xl mx-auto py-8">
-      <Link
-        href="/documents"
-        className="inline-flex items-center gap-2 text-sm font-semibold mb-6 hover:underline"
-        style={{ color: 'var(--primary)' }}
-      >
-        <ArrowLeft size={16} />
-        Back to Documents
-      </Link>
+  if (!user) {
+    redirect('/login')
+  }
 
-      <div
-        className="rounded-2xl p-8 border shadow-sm"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
+  // 1. Fetch all user documents
+  const { data: userDocs } = await supabase
+    .from('documents')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+
+  const documents = (userDocs as DocumentRow[]) || []
+
+  // 2. Empty state: user has zero documents
+  if (documents.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto py-16 text-center">
         <div
-          className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+          className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
           style={{ backgroundColor: 'var(--streak-bg)', color: '#B45309' }}
         >
-          <Trophy size={24} weight="fill" />
+          <Trophy size={32} weight="bold" />
         </div>
-
-        <h1 className="text-2xl font-bold mb-2" style={{ color: 'var(--text)' }}>
-          Quiz Arena
-        </h1>
-
-        {doc ? (
-          <div
-            className="p-4 rounded-xl my-4 text-sm font-mono border"
-            style={{ backgroundColor: 'var(--bg-page)', borderColor: 'var(--border)', color: 'var(--text)' }}
-          >
-            Active Document ID: <span className="font-bold text-primary">{doc}</span>
-          </div>
-        ) : (
-          <p className="text-sm my-4" style={{ color: 'var(--text-muted)' }}>
-            No document selected. Go to Documents to select a study document.
-          </p>
-        )}
-
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Coming in Step 4 — AI-generated quizzes based on your document content with difficulty selection and XP rewards.
+        <h2 className="text-2xl font-bold mb-2" style={{ color: 'var(--text)' }}>
+          No study documents found
+        </h2>
+        <p className="text-sm mb-6 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          To start an AI-powered quiz, please upload your study materials first. TutorBuddy AI will generate tailored questions based on your documents.
         </p>
+        <Link
+          href="/documents"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm text-white shadow-sm hover:brightness-105 active:scale-95 transition-all"
+          style={{ backgroundColor: 'var(--primary)' }}
+        >
+          <Plus size={18} weight="bold" />
+          <span>Upload Document</span>
+        </Link>
       </div>
-    </div>
-  )
-}
+    )
+  }
 
-export default function QuizPage() {
-  return (
-    <Suspense fallback={<div>Loading quiz...</div>}>
-      <QuizContent />
-    </Suspense>
-  )
+  // 3. Resolve active document ID
+  const activeDocumentId = docIdQuery && documents.some(d => d.id === docIdQuery)
+    ? docIdQuery
+    : documents[0]?.id
+
+  return <QuizArena documents={documents} activeDocumentId={activeDocumentId} />
 }

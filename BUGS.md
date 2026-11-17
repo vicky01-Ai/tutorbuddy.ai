@@ -94,3 +94,18 @@
 - **What it was**: `setCurrentPage(targetPage)` called directly inside `useEffect` in `DocumentViewer.tsx` triggered `react-hooks/set-state-in-effect`.
 - **How found**: Running `npm run lint:check`.
 - **How fixed**: Wrapped `setCurrentPage(targetPage)` update in `requestAnimationFrame`.
+
+### Bug 20: Synchronous fetch triggers cascading render in QuizArena and FlashcardDeck
+- **What it was**: Calling `fetchWeakTopics` in `QuizArena.tsx` and `fetchFlashcards` in `FlashcardDeck.tsx` directly inside `useEffect` triggered ESLint `react-hooks/set-state-in-effect`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Wrapped both fetch invocations in `requestAnimationFrame` with cleanup callbacks returning `cancelAnimationFrame(raf)`.
+
+### Bug 21: Explicit `any` in difficulty and question count select handlers
+- **What it was**: Type casting `as any` in difficulty and question count `<select>` elements in `QuizArena.tsx` and `FlashcardDeck.tsx` caused `@typescript-eslint/no-explicit-any` ESLint errors.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Replaced with strict union types: `as 'easy' | 'medium' | 'hard'` and `as 5 | 10 | 15`.
+
+### Bug 22: Unused variables and untested flashcard Zod schemas
+- **What it was**: `NotePencil` was imported but unused in `FlashcardDeck.tsx`, and flashcard schemas were imported without test assertions in `quiz-schemas.test.ts`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Removed unused icon import, wired `isLoading` state to feedback UI, and added unit tests covering flashcard schema validation rules and size limits.
