@@ -12,6 +12,7 @@ import {
   ChatCircle,
   NotePencil,
   Trash,
+  CheckCircle,
 } from '@phosphor-icons/react'
 import type { DocumentRow } from '@/app/actions/documents'
 import { getDocumentDownloadUrl } from '@/app/actions/documents'
@@ -59,6 +60,7 @@ export function DocumentViewer({
   const [highlights, setHighlights] = useState<HighlightItem[]>([])
   const [selectedText, setSelectedText] = useState('')
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
+  const [noteSavedFeedback, setNoteSavedFeedback] = useState(false)
 
   const viewerContainerRef = useRef<HTMLDivElement>(null)
   const totalPages = Math.max(doc.page_count || 1, pages.length || 1)
@@ -153,6 +155,32 @@ export function DocumentViewer({
       })
       if (res.ok) {
         await fetchHighlights()
+      }
+    } finally {
+      setMenuPosition(null)
+      setSelectedText('')
+      window.getSelection()?.removeAllRanges()
+    }
+  }
+
+  // 6. Save selection as Personal Note
+  const handleAddToNotes = async () => {
+    if (!selectedText) return
+    const textToSave = selectedText
+    try {
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId: doc.id,
+          content: textToSave,
+          color: 'yellow',
+          sourcePage: currentPage,
+        }),
+      })
+      if (res.ok) {
+        setNoteSavedFeedback(true)
+        setTimeout(() => setNoteSavedFeedback(false), 2500)
       }
     } finally {
       setMenuPosition(null)
@@ -400,14 +428,26 @@ export function DocumentViewer({
             </button>
 
             <button
-              title="Coming in Step 5"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg opacity-60 hover:bg-black/5 transition-colors font-medium cursor-not-allowed"
-              style={{ color: 'var(--text-muted)' }}
+              onClick={handleAddToNotes}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors font-medium"
+              style={{ color: 'var(--text)' }}
+              title="Add selection to Personal Notes"
             >
               <NotePencil size={14} />
               <span>Notes</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Note Saved Feedback Toast */}
+      {noteSavedFeedback && (
+        <div
+          className="absolute top-16 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg animate-in fade-in slide-in-from-top-2"
+          style={{ backgroundColor: 'var(--success)', color: '#FFFFFF' }}
+        >
+          <CheckCircle size={16} weight="fill" />
+          <span>Saved to Personal Notes!</span>
         </div>
       )}
 

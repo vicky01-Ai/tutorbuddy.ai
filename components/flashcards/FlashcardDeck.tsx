@@ -45,6 +45,7 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
   const [isLoading, setIsLoading] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [totalXpGained, setTotalXpGained] = useState(0)
+  const [savedNoteCardId, setSavedNoteCardId] = useState<string | null>(null)
 
   // 1. Fetch flashcards for document
   const fetchFlashcards = useCallback(async (docId: string, isDueOnly: boolean) => {
@@ -139,6 +140,28 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
         setCurrentIndex(i => i + 1)
       }
     }, 250)
+  }
+
+  // 6. Save current flashcard to Personal Notes
+  const handleSaveFlashcardToNotes = async () => {
+    if (!currentCard || !selectedDocId) return
+    try {
+      const content = `**Flashcard: ${currentCard.topic}**\n\n**Q:** ${currentCard.front_question}\n\n**A:** ${currentCard.back_answer}`
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId: selectedDocId,
+          content,
+          color: 'purple',
+          sourcePage: currentCard.source_page || 1,
+        }),
+      })
+      if (res.ok) {
+        setSavedNoteCardId(currentCard.id)
+        setTimeout(() => setSavedNoteCardId(null), 2500)
+      }
+    } catch {}
   }
 
   const currentCard = flashcards[currentIndex]
@@ -379,11 +402,20 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
 
                 {/* Add to Notes */}
                 <button
-                  title="Coming in Step 5"
-                  className="p-2.5 rounded-xl border opacity-70 hover:opacity-100 transition-opacity"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  onClick={handleSaveFlashcardToNotes}
+                  title={savedNoteCardId === currentCard.id ? 'Saved to Notes!' : 'Add to Personal Notes'}
+                  className="p-2.5 rounded-xl border transition-all hover:scale-105 active:scale-95"
+                  style={{
+                    borderColor: savedNoteCardId === currentCard.id ? 'var(--success)' : 'var(--border)',
+                    backgroundColor: savedNoteCardId === currentCard.id ? 'var(--success-bg)' : 'transparent',
+                    color: savedNoteCardId === currentCard.id ? 'var(--success)' : 'var(--text-muted)',
+                  }}
                 >
-                  <BookmarkSimple size={18} />
+                  {savedNoteCardId === currentCard.id ? (
+                    <CheckCircle size={18} weight="fill" />
+                  ) : (
+                    <BookmarkSimple size={18} />
+                  )}
                 </button>
               </div>
             ) : (

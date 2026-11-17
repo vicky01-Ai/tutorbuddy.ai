@@ -104,7 +104,14 @@ export async function deleteDocument(documentId: string) {
     await supabase.storage.from('documents').remove([doc.storage_path])
   }
 
-  // 3. Delete database row (cascades to document_pages)
+  // 3. Clean up associated child tables
+  await supabase.from('notes').delete().eq('document_id', parsed.data.documentId).eq('user_id', user.id)
+  await supabase.from('highlights').delete().eq('document_id', parsed.data.documentId).eq('user_id', user.id)
+  await supabase.from('chat_messages').delete().eq('document_id', parsed.data.documentId).eq('user_id', user.id)
+  await supabase.from('flashcards').delete().eq('document_id', parsed.data.documentId).eq('user_id', user.id)
+  await supabase.from('quizzes').delete().eq('document_id', parsed.data.documentId).eq('user_id', user.id)
+
+  // 4. Delete database row (cascades to document_pages)
   const { error: deleteError } = await supabase
     .from('documents')
     .delete()
@@ -117,6 +124,10 @@ export async function deleteDocument(documentId: string) {
 
   revalidatePath('/documents')
   revalidatePath('/dashboard')
+  revalidatePath('/notes')
+  revalidatePath('/chat')
+  revalidatePath('/quiz')
+  revalidatePath('/flashcards')
   return { success: true }
 }
 

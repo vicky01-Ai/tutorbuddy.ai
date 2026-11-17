@@ -10,6 +10,8 @@ import {
   User,
   ArrowSquareOut,
   Stop,
+  BookmarkSimple,
+  CheckCircle,
 } from '@phosphor-icons/react'
 import { OwlLogo } from '@/components/ui/OwlLogo'
 
@@ -58,6 +60,7 @@ export function ChatPanel({
   const [isListening, setIsListening] = useState(false)
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
   const [recognitionError, setRecognitionError] = useState<string | null>(null)
+  const [savedNoteMessageId, setSavedNoteMessageId] = useState<string | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<ISpeechRecognition | null>(null)
@@ -299,6 +302,27 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
     )
   }
 
+  // Save assistant message to personal notes
+  const handleSaveMessageToNotes = async (msg: ChatMessage) => {
+    try {
+      const sourcePage = msg.citations && msg.citations.length > 0 ? msg.citations[0] : 1
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId,
+          content: msg.content,
+          color: 'blue',
+          sourcePage,
+        }),
+      })
+      if (res.ok) {
+        setSavedNoteMessageId(msg.id)
+        setTimeout(() => setSavedNoteMessageId(null), 2500)
+      }
+    } catch {}
+  }
+
   return (
     <div
       className="flex flex-col h-full rounded-2xl overflow-hidden border shadow-sm relative"
@@ -361,14 +385,35 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
                 {!isUser && (
                   <div className="flex items-center justify-between pb-2 mb-2 border-b text-xs font-semibold" style={{ borderColor: 'var(--border)' }}>
                     <span style={{ color: 'var(--primary)' }}>AI Tutor (Buddy AI)</span>
-                    <button
-                      onClick={() => toggleSpeech(msg.id, msg.content)}
-                      className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                      title={speakingMessageId === msg.id ? 'Stop listening' : 'Read aloud'}
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {speakingMessageId === msg.id ? <Stop size={14} /> : <SpeakerHigh size={14} />}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleSaveMessageToNotes(msg)}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        title="Add response to Personal Notes"
+                        style={{ color: savedNoteMessageId === msg.id ? 'var(--success)' : 'var(--text-muted)' }}
+                      >
+                        {savedNoteMessageId === msg.id ? (
+                          <>
+                            <CheckCircle size={14} weight="fill" style={{ color: 'var(--success)' }} />
+                            <span className="font-bold">Saved!</span>
+                          </>
+                        ) : (
+                          <>
+                            <BookmarkSimple size={14} />
+                            <span>Save Note</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => toggleSpeech(msg.id, msg.content)}
+                        className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        title={speakingMessageId === msg.id ? 'Stop listening' : 'Read aloud'}
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {speakingMessageId === msg.id ? <Stop size={14} /> : <SpeakerHigh size={14} />}
+                      </button>
+                    </div>
                   </div>
                 )}
 

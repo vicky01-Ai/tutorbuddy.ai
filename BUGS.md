@@ -109,3 +109,13 @@
 - **What it was**: `NotePencil` was imported but unused in `FlashcardDeck.tsx`, and flashcard schemas were imported without test assertions in `quiz-schemas.test.ts`.
 - **How found**: Running `npm run lint:check`.
 - **How fixed**: Removed unused icon import, wired `isLoading` state to feedback UI, and added unit tests covering flashcard schema validation rules and size limits.
+
+### Bug 23: Explicit `any` in notes mapper and API routes
+- **What it was**: ESLint flagged `row: any` in `app/(app)/notes/page.tsx` and `app/api/notes/route.ts` with `@typescript-eslint/no-explicit-any`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Created and exported strongly typed `NoteDbRow` interface in `lib/schemas/note.ts` and updated mapping functions to eliminate all `any` usages.
+
+### Bug 24: Unused Phosphor icon in NotesManager
+- **What it was**: `Funnel` icon was imported into `components/notes/NotesManager.tsx` but not rendered.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Removed `Funnel` from the import list.
