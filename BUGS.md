@@ -177,6 +177,15 @@
   3. Kept viewer code cleanly isolated on the client side while server extraction runs exclusively in `lib/parsers/document-parser.ts`.
   4. Verified page extraction for multi-page PDFs, special character names (`Module_1_DA&DV.pdf`), large PDFs (~15MB), DOCX, and TXT files.
 
+### Bug 35: Storage Bucket Not Found on Document Upload
+- **What it was**: Document upload failed with *"Failed to upload document to storage: Bucket not found"* because the Supabase storage bucket `documents` and associated tables (`public.documents`, `public.document_pages`) were not initialized in the remote Supabase project.
+- **How found**: User encountered `Bucket not found` on uploading a document.
+- **How fixed**:
+  1. Audited storage upload code in `app/api/documents/upload/route.ts` and confirmed path format: strictly `{user_id}/{random_uuid}.{ext}`.
+  2. Created focused migration `supabase/migrations/003_storage_bucket.sql` creating private bucket `documents` (`public = false`, 20MB limit) and strict folder-scoped RLS policies on `storage.objects` (`(storage.foldername(name))[1] = auth.uid()::text`).
+  3. Added unit tests in `tests/unit/storage-security.test.ts` and e2e tests in `tests/e2e/storage-isolation.spec.ts`.
+
+
 
 
 
