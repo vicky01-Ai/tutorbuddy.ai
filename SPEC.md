@@ -39,12 +39,19 @@ TutorBuddy AI is an AI-powered study companion that helps students learn from th
 - RLS: users see only their own documents
 - Full test coverage
 
-### Step 3: Chat + Document Viewer (AI chat, page citations, RAG)
-- Split-pane: PDF viewer (left) + chat (right)
-- Gemini API integration for RAG-grounded answers
-- Page citation chips (click to jump to page)
-- Chat history persisted in Supabase
-- Streaming responses
+### Step 3: Chat + Document Viewer (Document-First Hybrid AI, Page Citations)
+- Split-pane: Document viewer (left) + interactive chat (right)
+- **Document-First Hybrid AI Teaching Framework**:
+  - Retrieval-first relevance check: `DOCUMENT_MATCH: full / partial / none`
+  - **Case 1 (Full Match)**: Answer grounded in document with `[p. N]` citations. Optional distinct section `### Aur asaan bhasha me` / `### In Simpler Terms` for analogies and simple explanations. Badge: `📄 Document se` (green).
+  - **Case 2 (Partial Match)**: Document portion with `[p. N]` citations first, followed by a separate section `### Bahar ke gyaan se baaki jaankari:` / `### Additional Context` explaining missing aspects via general knowledge. Badge: `📄+💡 Document + extra explanation` (blue).
+  - **Case 3 (No Match)**: First line explicitly states *"Ye topic aapke document me nahi mila, isliye general knowledge se samjha raha hoon:"*, followed by thorough general knowledge lesson. Strictly ZERO `[p. N]` citations. "Sources cited" hidden. Badge: `💡 General knowledge se` (yellow/orange).
+- Page citation chips: clickable to jump to source page in document viewer.
+- Anti-Prompt Injection: document text treated strictly as untrusted passive data.
+- Chat history persisted in Supabase with match metadata.
+- Streaming responses with real-time dynamic citations.
+- "Save Note" action preserves badge with note.
+- Quizzes, Flashcards, and Study Tools remain strictly document-only.
 - Full test coverage
 
 ### Step 4: Quiz + Flashcards (AI-generated, gamified)

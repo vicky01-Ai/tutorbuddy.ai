@@ -185,10 +185,25 @@
   2. Created focused migration `supabase/migrations/003_storage_bucket.sql` creating private bucket `documents` (`public = false`, 20MB limit) and strict folder-scoped RLS policies on `storage.objects` (`(storage.foldername(name))[1] = auth.uid()::text`).
   3. Added unit tests in `tests/unit/storage-security.test.ts` and e2e tests in `tests/e2e/storage-isolation.spec.ts`.
 
-### Bug 37: Supabase ERROR 42501 (must be owner of table objects) on Storage RLS Execution
-- **What it was**: Running storage migration in Supabase SQL Editor failed with `ERROR: 42501: must be owner of table objects`.
-- **How found**: User ran SQL migration in Supabase Dashboard SQL editor.
-- **How fixed**: In Supabase, `storage.objects` is owned by `supabase_storage_admin` rather than the `postgres` user, and Row Level Security is already enabled on `storage.objects` by default. Executing `ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;` attempted to alter a table owned by another system role. Removed the redundant `ALTER TABLE` statement while retaining `CREATE POLICY ... ON storage.objects`, which the `postgres` role has full permissions to manage.
+### Bug 38: Gemini 2.0 Flash Deprecated by API
+- **What it was**: Calls to Google Gemini failed with error: `This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash / gemini-3.5-flash-lite`.
+- **How found**: Smoke test execution using `GEMINI_API_KEY`.
+- **How fixed**: Updated `lib/ai/provider.ts` to use `gemini-3.5-flash-lite`, which is active, supported, and responsive in live testing.
+
+### Bug 39: Deprecated Chat Strict Refusal Rule Migrated to Document-First Hybrid Architecture
+- **What it was**: Old chat system prompt strictly answered solely from documents and returned hard refusal for out-of-document topics.
+- **How found**: Architectural specification update to Document-First Hybrid teaching.
+- **How fixed**:
+  1. Updated `AGENTS.md` and `SPEC.md` to reflect the Document-First Hybrid specification.
+  2. Implemented `analyzeQueryRelevance` in `lib/ai/prompts.ts` returning `DOCUMENT_MATCH: full / partial / none` and relevant pages.
+  3. Structured 3 cases in system prompt:
+     - Case 1: Grounded in document with `[p. N]` citations + `### Aur asaan bhasha me` section. Badge: `📄 Document se` (green).
+     - Case 2: Document citations first + `### Bahar ke gyaan se baaki jaankari:` section for external concepts. Badge: `📄+💡 Document + extra explanation` (blue).
+     - Case 3: First line: *"Ye topic aapke document me nahi mila, isliye general knowledge se samjha raha hoon:"*, zero citations, Sources cited bar hidden. Badge: `💡 General knowledge se` (yellow/orange).
+  4. Updated `ChatPanel.tsx` with dynamic badges, hybrid welcome greeting, and note saving with badge metadata.
+  5. Updated `NotesManager.tsx` to parse and render badge tags on saved notes.
+  6. Generated 45-page `Module_1_DA&DV.pdf` fixture for multi-page citation verification.
+  7. Added unit tests in `tests/unit/ai-prompts.test.ts` and `tests/unit/chat-panel.test.tsx` (100% pass) and live Gemini smoke test `scripts/smoke-hybrid.js` (100% pass).
 
 
 

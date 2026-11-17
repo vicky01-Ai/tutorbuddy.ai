@@ -3,7 +3,7 @@ import { streamText } from 'ai'
 import { createClient } from '@/lib/supabase/server'
 import { getLLMModel } from '@/lib/ai/provider'
 import {
-  buildDocumentContextXml,
+  analyzeQueryRelevance,
   buildTutorSystemPrompt,
   extractCitations,
   type DocumentContextPage,
@@ -74,9 +74,10 @@ export async function POST(req: NextRequest) {
       })
     } catch {}
 
-    // 5. Build system prompt & security context
-    const contextXml = buildDocumentContextXml(pages)
-    const systemPrompt = buildTutorSystemPrompt(document.name, contextXml)
+    // 5. Document-First Relevance Check & System Prompt
+    const analysis = analyzeQueryRelevance(userPrompt, pages)
+    const { matchLevel, contextXml, relevantPages } = analysis
+    const systemPrompt = buildTutorSystemPrompt(document.name, contextXml, matchLevel)
 
     // 6. Get configured LLM provider
     let llm
@@ -96,21 +97,45 @@ export async function POST(req: NextRequest) {
         content: m.content,
       })),
       onFinish: async ({ text }) => {
-        // Save assistant reply with citations to chat_messages table
+        // Save assistant reply with citations & match metadata to chat_messages table
         const citations = extractCitations(text)
+        let finalMatch = matchLevel
+        if (
+          citations.length === 0 ||
+          text.startsWith('Ye topic aapke document me nahi mila') ||
+          text.startsWith('This topic was not found')
+        ) {
+          finalMatch = 'none'
+        } else if (
+          matchLevel === 'partial' ||
+          text.includes('Aur asaan bhasha me') ||
+          text.includes('Bahar ke gyaan se') ||
+          text.includes('In Simpler Terms')
+        ) {
+          finalMatch = citations.length > 0 ? 'partial' : 'none'
+        }
+
         try {
           await supabase.from('chat_messages').insert({
             document_id: documentId,
             user_id: user.id,
             role: 'assistant',
             content: text,
-            citations,
+            citations: {
+              pages: citations,
+              matchType: finalMatch,
+            },
           })
         } catch {}
       },
     })
 
-    return result.toTextStreamResponse()
+    return result.toTextStreamResponse({
+      headers: {
+        'x-document-match': matchLevel,
+        'x-relevant-pages': JSON.stringify(relevantPages.map(p => p.pageNumber)),
+      },
+    })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error'
     return NextResponse.json({ error: message }, { status: 500 })

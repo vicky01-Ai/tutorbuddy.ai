@@ -20,6 +20,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: number[]
+  matchType?: 'full' | 'partial' | 'none'
 }
 
 interface ChatPanelProps {
@@ -76,16 +77,17 @@ export function ChatPanel({
             setMessages(json.messages)
           })
         } else {
-          // Welcome message from tutor
+          // Welcome message from tutor (Document-First Hybrid)
           requestAnimationFrame(() => {
             setMessages([
               {
                 id: 'welcome',
                 role: 'assistant',
-                content: `Hello! I'm your **TutorBuddy AI** tutor. I've read **"${documentName}"** and I'm ready to teach you. 
+                content: `Hello! I'm your **TutorBuddy AI** tutor. I've read **"${documentName}"** and I'm ready to teach you.
 
-Ask me any question, ask for step-by-step explanations, or click any topic to get started! Every answer is grounded directly in your document with page citations.`,
+I follow a **Document-First Hybrid** approach: I always teach directly from your document with page citations [p. N]. If a concept is tricky, I provide simpler analogies and real-world examples, and if you ask about topics beyond the document, I'll explain them using general knowledge!`,
                 citations: [1],
+                matchType: 'full',
               },
             ])
           })
@@ -214,11 +216,18 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
             id: assistantMsgId,
             role: 'assistant',
             content: `⚠️ ${errMessage}`,
+            matchType: 'none',
           },
         ])
         setIsLoading(false)
         return
       }
+
+      // Read response header for document match status
+      const serverMatch = (response.headers.get('x-document-match') || 'full') as
+        | 'full'
+        | 'partial'
+        | 'none'
 
       // Stream the response body
       const reader = response.body?.getReader()
@@ -227,7 +236,13 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
       // Initial assistant placeholder
       setMessages(prev => [
         ...prev,
-        { id: assistantMsgId, role: 'assistant', content: '', citations: [] },
+        {
+          id: assistantMsgId,
+          role: 'assistant',
+          content: '',
+          citations: [],
+          matchType: serverMatch,
+        },
       ])
 
       if (reader) {
@@ -245,10 +260,26 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
             ? Array.from(new Set(citationsMatch.map(c => parseInt(c.replace(/\D/g, ''), 10))))
             : []
 
+          let dynamicMatch: 'full' | 'partial' | 'none' = serverMatch
+          if (
+            serverMatch === 'none' ||
+            currentText.startsWith('Ye topic aapke document me nahi mila') ||
+            currentText.startsWith('This topic was not found')
+          ) {
+            dynamicMatch = 'none'
+          } else if (
+            serverMatch === 'partial' ||
+            currentText.includes('Aur asaan bhasha me') ||
+            currentText.includes('Bahar ke gyaan se') ||
+            currentText.includes('In Simpler Terms')
+          ) {
+            dynamicMatch = citations.length > 0 ? 'partial' : 'none'
+          }
+
           setMessages(prev =>
             prev.map(m =>
               m.id === assistantMsgId
-                ? { ...m, content: currentText, citations }
+                ? { ...m, content: currentText, citations, matchType: dynamicMatch }
                 : m
             )
           )
@@ -261,11 +292,67 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
           id: assistantMsgId,
           role: 'assistant',
           content: '⚠️ Network connection lost. Please verify your connection and try again.',
+          matchType: 'none',
         },
       ])
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // Render badge helper based strictly on matchType & citations
+  const renderBadge = (msg: ChatMessage) => {
+    const isNone =
+      msg.matchType === 'none' ||
+      (!msg.citations || msg.citations.length === 0) ||
+      msg.content.includes('Ye topic aapke document me nahi mila') ||
+      msg.content.includes('This topic was not found')
+
+    if (isNone) {
+      return (
+        <span
+          data-testid="badge-general"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs"
+          style={{
+            backgroundColor: '#FEF3C7',
+            color: '#92400E',
+            borderColor: '#FCD34D',
+          }}
+        >
+          <span>💡 General knowledge se</span>
+        </span>
+      )
+    }
+
+    if (msg.matchType === 'partial') {
+      return (
+        <span
+          data-testid="badge-partial"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs"
+          style={{
+            backgroundColor: '#DBEAFE',
+            color: '#1E40AF',
+            borderColor: '#93C5FD',
+          }}
+        >
+          <span>📄+💡 Document + extra explanation</span>
+        </span>
+      )
+    }
+
+    return (
+      <span
+        data-testid="badge-document"
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs"
+        style={{
+          backgroundColor: '#D1FAE5',
+          color: '#065F46',
+          borderColor: '#6EE7B7',
+        }}
+      >
+        <span>📄 Document se</span>
+      </span>
+    )
   }
 
   // Helper to render text with clickable [p. N] citations
@@ -282,7 +369,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
               <button
                 key={i}
                 onClick={() => onCitationClick(pageNum)}
-                className="inline-flex items-center gap-0.5 mx-1 px-1.5 py-0.5 rounded-md text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xs"
+                className="inline-flex items-center gap-0.5 mx-1 px-1.5 py-0.5 rounded-md text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xs cursor-pointer"
                 style={{
                   backgroundColor: 'var(--primary-soft)',
                   color: 'var(--primary)',
@@ -302,17 +389,31 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
     )
   }
 
-  // Save assistant message to personal notes
+  // Save assistant message to personal notes with badge included
   const handleSaveMessageToNotes = async (msg: ChatMessage) => {
     try {
       const sourcePage = msg.citations && msg.citations.length > 0 ? msg.citations[0] : 1
+      const isNone =
+        msg.matchType === 'none' ||
+        (!msg.citations || msg.citations.length === 0) ||
+        msg.content.includes('Ye topic aapke document me nahi mila') ||
+        msg.content.includes('This topic was not found')
+
+      const badgeLabel = isNone
+        ? '💡 General knowledge se'
+        : msg.matchType === 'partial'
+        ? '📄+💡 Document + extra explanation'
+        : '📄 Document se'
+
+      const contentToSave = `[Badge: ${badgeLabel}]\n\n${msg.content}`
+
       const res = await fetch('/api/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           documentId,
-          content: msg.content,
-          color: 'blue',
+          content: contentToSave,
+          color: isNone ? 'orange' : msg.matchType === 'partial' ? 'blue' : 'green',
           sourcePage,
         }),
       })
@@ -345,7 +446,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
               TutorBuddy AI Interactive Chat
             </h2>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Patient, grounded tutoring with page citations
+              Document-first hybrid tutoring with page citations & intuitive explanations
             </p>
           </div>
         </div>
@@ -383,13 +484,20 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
                 }}
               >
                 {!isUser && (
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b text-xs font-semibold" style={{ borderColor: 'var(--border)' }}>
-                    <span style={{ color: 'var(--primary)' }}>AI Tutor (Buddy AI)</span>
+                  <div
+                    className="flex items-center justify-between pb-2 mb-2 border-b text-xs font-semibold gap-2 flex-wrap"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span style={{ color: 'var(--primary)' }}>AI Tutor</span>
+                      {renderBadge(msg)}
+                    </div>
+
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => handleSaveMessageToNotes(msg)}
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                        title="Add response to Personal Notes"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        title="Add response to Personal Notes with Badge"
                         style={{ color: savedNoteMessageId === msg.id ? 'var(--success)' : 'var(--text-muted)' }}
                       >
                         {savedNoteMessageId === msg.id ? (
@@ -407,7 +515,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
 
                       <button
                         onClick={() => toggleSpeech(msg.id, msg.content)}
-                        className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                         title={speakingMessageId === msg.id ? 'Stop listening' : 'Read aloud'}
                         style={{ color: 'var(--text-muted)' }}
                       >
@@ -421,27 +529,37 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
                   {renderMessageContent(msg.content)}
                 </div>
 
-                {/* Citation Chips bottom bar */}
-                {!isUser && msg.citations && msg.citations.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t flex items-center gap-1.5 flex-wrap" style={{ borderColor: 'var(--border)' }}>
-                    <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                      Sources cited:
-                    </span>
-                    {msg.citations.map(p => (
-                      <button
-                        key={p}
-                        onClick={() => onCitationClick(p)}
-                        className="px-2 py-0.5 rounded-full text-xs font-bold transition-all hover:brightness-95"
-                        style={{
-                          backgroundColor: 'var(--streak-bg)',
-                          color: '#B45309',
-                        }}
-                      >
-                        Page {p}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {/* Citation Chips bottom bar (Strictly hidden for Case 3 / General Knowledge) */}
+                {!isUser &&
+                  msg.matchType !== 'none' &&
+                  msg.citations &&
+                  msg.citations.length > 0 &&
+                  !msg.content.includes('Ye topic aapke document me nahi mila') &&
+                  !msg.content.includes('This topic was not found') && (
+                    <div
+                      className="mt-3 pt-2.5 border-t flex items-center gap-1.5 flex-wrap"
+                      style={{ borderColor: 'var(--border)' }}
+                      data-testid="sources-cited-bar"
+                    >
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        Sources cited:
+                      </span>
+                      {msg.citations.map(p => (
+                        <button
+                          key={p}
+                          onClick={() => onCitationClick(p)}
+                          className="px-2 py-0.5 rounded-full text-xs font-bold transition-all hover:brightness-95 cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--streak-bg)',
+                            color: '#B45309',
+                          }}
+                          title={`Click to view page ${p} in document`}
+                        >
+                          Page {p}
+                        </button>
+                      ))}
+                    </div>
+                  )}
               </div>
 
               {isUser && (
@@ -469,7 +587,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
               style={{ backgroundColor: 'var(--bg-page)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
             >
               <span className="animate-spin text-primary">●</span>
-              <span>Reviewing document pages & formulating lesson...</span>
+              <span>Evaluating document relevance & preparing explanation...</span>
             </div>
           </div>
         )}
@@ -483,15 +601,16 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
         style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
       >
         {[
+          'Data visualization ke foundations samjhao',
+          'Is concept ko aur asaan bhasha me samjhao',
           'Can you explain with another analogy?',
-          'Generate 3 quick flashcards',
           'Summary of key takeaways',
         ].map(chip => (
           <button
             key={chip}
             onClick={() => sendMessage(chip)}
             disabled={isLoading}
-            className="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95"
+            className="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-page)',
               color: 'var(--text)',
@@ -527,7 +646,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
               if (e.key === 'Enter') sendMessage()
             }}
             placeholder={
-              isListening ? 'Listening (speak now in Hindi or English)...' : 'Ask anything about this document...'
+              isListening ? 'Listening (speak now in Hindi or English)...' : 'Ask anything about this document or topic...'
             }
             disabled={isLoading}
             className="flex-1 bg-transparent text-sm outline-none transition-all"
@@ -538,7 +657,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
           <button
             onClick={toggleListening}
             aria-label={isListening ? 'Stop recording' : 'Speak your question'}
-            className={`p-2.5 rounded-xl transition-all ${
+            className={`p-2.5 rounded-xl transition-all cursor-pointer ${
               isListening ? 'bg-red-500 text-white animate-pulse' : 'hover:bg-black/5 dark:hover:bg-white/5'
             }`}
             style={{ color: isListening ? '#FFFFFF' : 'var(--text-muted)' }}
@@ -552,7 +671,7 @@ Ask me any question, ask for step-by-step explanations, or click any topic to ge
             onClick={() => sendMessage()}
             disabled={!input.trim() || isLoading}
             aria-label="Send message"
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-white transition-all shadow-sm hover:brightness-105 active:scale-95 disabled:opacity-40"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-white transition-all shadow-sm hover:brightness-105 active:scale-95 disabled:opacity-40 cursor-pointer"
             style={{ backgroundColor: 'var(--primary)' }}
           >
             <PaperPlaneRight size={18} weight="fill" />

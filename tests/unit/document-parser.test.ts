@@ -1,7 +1,19 @@
+import fs from 'fs'
+import path from 'path'
 import { describe, it, expect } from 'vitest'
 import { parseDocument } from '@/lib/parsers/document-parser'
 
 describe('parseDocument', () => {
+  it('parses multi-page fixture Module_1_DA&DV.pdf with 45 pages', async () => {
+    const filePath = path.join(__dirname, '../fixtures/Module_1_DA&DV.pdf')
+    if (fs.existsSync(filePath)) {
+      const fileBuffer = fs.readFileSync(filePath)
+      const result = await parseDocument(fileBuffer, 'pdf')
+      expect(result.success).toBe(true)
+      expect(result.pageCount).toBe(45)
+      expect(result.pages[2].content).toContain('Foundations of Data Visualization')
+    }
+  })
   it('parses text from a valid PDF document page-by-page', async () => {
     // Valid minimal PDF with readable text
     const samplePdf = Buffer.from(

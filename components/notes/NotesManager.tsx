@@ -509,14 +509,48 @@ export function NotesManager({ documents, initialNotes }: NotesManagerProps) {
                               </button>
                             </div>
                           </div>
-                        ) : (
-                          <div
-                            className="text-sm leading-relaxed whitespace-pre-wrap font-sans"
-                            style={{ color: 'var(--text)' }}
-                          >
-                            {note.content}
-                          </div>
-                        )}
+                        ) : (() => {
+                          const badgeMatch = note.content.match(/^\[Badge:\s*(.*?)\]\n\n?/)
+                          const badgeText = badgeMatch ? badgeMatch[1] : null
+                          const displayContent = badgeMatch ? note.content.replace(/^\[Badge:\s*.*?\]\n\n?/, '') : note.content
+
+                          return (
+                            <div>
+                              {badgeText && (
+                                <div className="mb-2">
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
+                                    style={{
+                                      backgroundColor: badgeText.includes('General knowledge')
+                                        ? '#FEF3C7'
+                                        : badgeText.includes('extra')
+                                        ? '#DBEAFE'
+                                        : '#D1FAE5',
+                                      color: badgeText.includes('General knowledge')
+                                        ? '#92400E'
+                                        : badgeText.includes('extra')
+                                        ? '#1E40AF'
+                                        : '#065F46',
+                                      borderColor: badgeText.includes('General knowledge')
+                                        ? '#FCD34D'
+                                        : badgeText.includes('extra')
+                                        ? '#93C5FD'
+                                        : '#6EE7B7',
+                                    }}
+                                  >
+                                    {badgeText}
+                                  </span>
+                                </div>
+                              )}
+                              <div
+                                className="text-sm leading-relaxed whitespace-pre-wrap font-sans"
+                                style={{ color: 'var(--text)' }}
+                              >
+                                {displayContent}
+                              </div>
+                            </div>
+                          )
+                        })()}
                       </div>
                     </div>
                   )

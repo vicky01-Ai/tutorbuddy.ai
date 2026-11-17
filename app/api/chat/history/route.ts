@@ -28,7 +28,44 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ messages: [] })
     }
 
-    return NextResponse.json({ messages: messages || [] })
+    const formatted = (messages || []).map(row => {
+      let pages: number[] = []
+      let matchType: 'full' | 'partial' | 'none' = 'full'
+
+      if (Array.isArray(row.citations)) {
+        pages = row.citations.filter((c: unknown) => typeof c === 'number')
+        if (
+          pages.length === 0 ||
+          row.content.includes('Ye topic aapke document me nahi mila') ||
+          row.content.includes('This topic was not found')
+        ) {
+          matchType = 'none'
+        } else if (
+          row.content.includes('Aur asaan bhasha me') ||
+          row.content.includes('Bahar ke gyaan se') ||
+          row.content.includes('In Simpler Terms')
+        ) {
+          matchType = 'partial'
+        } else {
+          matchType = 'full'
+        }
+      } else if (row.citations && typeof row.citations === 'object') {
+        const citObj = row.citations as { pages?: number[]; matchType?: 'full' | 'partial' | 'none' }
+        pages = Array.isArray(citObj.pages) ? citObj.pages : []
+        matchType = citObj.matchType || (pages.length > 0 ? 'full' : 'none')
+      }
+
+      return {
+        id: row.id,
+        role: row.role,
+        content: row.content,
+        citations: pages,
+        matchType,
+        created_at: row.created_at,
+      }
+    })
+
+    return NextResponse.json({ messages: formatted })
   } catch {
     return NextResponse.json({ messages: [] })
   }
