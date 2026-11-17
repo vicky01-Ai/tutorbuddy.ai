@@ -185,6 +185,11 @@
   2. Created focused migration `supabase/migrations/003_storage_bucket.sql` creating private bucket `documents` (`public = false`, 20MB limit) and strict folder-scoped RLS policies on `storage.objects` (`(storage.foldername(name))[1] = auth.uid()::text`).
   3. Added unit tests in `tests/unit/storage-security.test.ts` and e2e tests in `tests/e2e/storage-isolation.spec.ts`.
 
+### Bug 37: Supabase ERROR 42501 (must be owner of table objects) on Storage RLS Execution
+- **What it was**: Running storage migration in Supabase SQL Editor failed with `ERROR: 42501: must be owner of table objects`.
+- **How found**: User ran SQL migration in Supabase Dashboard SQL editor.
+- **How fixed**: In Supabase, `storage.objects` is owned by `supabase_storage_admin` rather than the `postgres` user, and Row Level Security is already enabled on `storage.objects` by default. Executing `ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;` attempted to alter a table owned by another system role. Removed the redundant `ALTER TABLE` statement while retaining `CREATE POLICY ... ON storage.objects`, which the `postgres` role has full permissions to manage.
+
 
 
 

@@ -180,7 +180,9 @@ on conflict (id) do update set
   ];
 
 -- 8. Storage RLS Policies
-alter table storage.objects enable row level security;
+-- Note: storage.objects already has RLS enabled by default in Supabase.
+-- Running "alter table storage.objects enable row level security" causes ERROR 42501
+-- because storage.objects is owned by supabase_storage_admin.
 
 drop policy if exists "Users can read own documents from storage" on storage.objects;
 drop policy if exists "Users can view and download own documents from storage" on storage.objects;
