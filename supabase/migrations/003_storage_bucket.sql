@@ -1,11 +1,73 @@
 -- ====================================================================
--- TutorBuddy AI — Migration: Storage Bucket & Document Tables
+-- TutorBuddy AI — Migration: Storage Bucket, Documents & Profiles
 -- Bucket: "documents" (STRICTLY PRIVATE, NO PUBLIC ACCESS)
 -- Access Rule: Only authenticated users can access their own folder:
 --              {auth.uid()}/{random_filename}.{ext}
 -- ====================================================================
 
--- 1. Ensure public.documents table exists
+-- 0. Enable UUID extension
+create extension if not exists "uuid-ossp";
+
+-- 1. Ensure public.profiles table & trigger exist
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'Student',
+  xp integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Users can view own profile" on public.profiles;
+create policy "Users can view own profile"
+  on public.profiles for select
+  using (auth.uid() = id);
+
+drop policy if exists "Users can insert own profile" on public.profiles;
+create policy "Users can insert own profile"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
+drop policy if exists "Users can update own profile" on public.profiles;
+create policy "Users can update own profile"
+  on public.profiles for update
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  user_name text;
+begin
+  user_name := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'display_name'), ''),
+    nullif(trim(split_part(coalesce(new.email, ''), '@', 1)), ''),
+    'Student'
+  );
+
+  insert into public.profiles (id, display_name)
+  values (new.id, user_name)
+  on conflict (id) do update
+    set display_name = excluded.display_name,
+        updated_at = now();
+
+  return new;
+exception when others then
+  raise warning 'handle_new_user trigger warning for user %: %', new.id, sqlerrm;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 2. Ensure public.documents table exists
 create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -42,7 +104,7 @@ create policy "Users can delete own documents"
   on public.documents for delete
   using (auth.uid() = user_id);
 
--- 2. Ensure public.document_pages table exists
+-- 3. Ensure public.document_pages table exists
 create table if not exists public.document_pages (
   id uuid primary key default gen_random_uuid(),
   document_id uuid not null references public.documents(id) on delete cascade,
@@ -75,8 +137,7 @@ create policy "Users can delete own document pages"
   on public.document_pages for delete
   using (auth.uid() = user_id);
 
--- 3. Create Private Storage Bucket "documents"
--- Note: public = false guarantees documents are completely private and gated by RLS
+-- 4. Create Private Storage Bucket "documents" (STRICTLY PRIVATE)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'documents',
@@ -98,7 +159,7 @@ on conflict (id) do update set
     'text/plain'
   ];
 
--- 4. Enable RLS on storage.objects (default in Supabase, ensured here)
+-- 5. Enable RLS on storage.objects
 alter table storage.objects enable row level security;
 
 -- Drop any existing policies to prevent conflicts
@@ -108,7 +169,7 @@ drop policy if exists "Users can upload own documents to storage" on storage.obj
 drop policy if exists "Users can update own documents in storage" on storage.objects;
 drop policy if exists "Users can delete own documents from storage" on storage.objects;
 
--- Policy: SELECT (Read/Download) — only files in user's own folder {auth.uid()}
+-- Policy: Read/Download — only user's own folder {auth.uid()}
 create policy "Users can view and download own documents from storage"
   on storage.objects for select
   to authenticated
@@ -120,7 +181,7 @@ create policy "Users can view and download own documents from storage"
     )
   );
 
--- Policy: INSERT (Upload) — only into user's own folder {auth.uid()}
+-- Policy: Upload — only into user's own folder {auth.uid()}
 create policy "Users can upload own documents to storage"
   on storage.objects for insert
   to authenticated
@@ -132,7 +193,7 @@ create policy "Users can upload own documents to storage"
     )
   );
 
--- Policy: UPDATE — only inside user's own folder {auth.uid()}
+-- Policy: Update — only inside user's own folder {auth.uid()}
 create policy "Users can update own documents in storage"
   on storage.objects for update
   to authenticated
@@ -144,7 +205,7 @@ create policy "Users can update own documents in storage"
     )
   );
 
--- Policy: DELETE (Remove) — only files in user's own folder {auth.uid()}
+-- Policy: Delete — only inside user's own folder {auth.uid()}
 create policy "Users can delete own documents from storage"
   on storage.objects for delete
   to authenticated
