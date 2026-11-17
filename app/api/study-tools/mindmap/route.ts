@@ -1,0 +1,97 @@
+import { NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { generateMindMapRequestSchema } from '@/lib/schemas/study-tools'
+import { generateMindMapAI } from '@/lib/ai/study-tools-generator'
+
+export async function GET(req: Request) {
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized. Please sign in.' }, { status: 401 })
+    }
+
+    const { searchParams } = new URL(req.url)
+    const documentId = searchParams.get('documentId')
+
+    if (!documentId) {
+      return NextResponse.json({ error: 'Document ID is required.' }, { status: 400 })
+    }
+
+    const { data: cached } = await supabase
+      .from('study_summaries')
+      .select('content')
+      .eq('user_id', user.id)
+      .eq('document_id', documentId)
+      .eq('tool_type', 'mindmap')
+      .single()
+
+    return NextResponse.json({ mindMap: cached?.content || null })
+  } catch {
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 })
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized. Please sign in.' }, { status: 401 })
+    }
+
+    const body = await req.json()
+    const parsed = generateMindMapRequestSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid request.' },
+        { status: 400 }
+      )
+    }
+
+    const { documentId } = parsed.data
+
+    // 1. Check document ownership
+    const { data: doc, error: docError } = await supabase
+      .from('documents')
+      .select('id, name')
+      .eq('id', documentId)
+      .eq('user_id', user.id)
+      .single()
+
+    if (docError || !doc) {
+      return NextResponse.json({ error: 'Document not found or access denied.' }, { status: 404 })
+    }
+
+    // 2. Fetch pages
+    const { data: pages } = await supabase
+      .from('document_pages')
+      .select('page_number, content')
+      .eq('document_id', documentId)
+      .order('page_number', { ascending: true })
+
+    const mindMapPayload = await generateMindMapAI(doc.name, pages || [])
+
+    // 3. Upsert cached mind map
+    await supabase.from('study_summaries').upsert(
+      {
+        user_id: user.id,
+        document_id: documentId,
+        tool_type: 'mindmap',
+        content: mindMapPayload,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,document_id,tool_type' }
+    )
+
+    return NextResponse.json({ success: true, mindMap: mindMapPayload })
+  } catch {
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 })
+  }
+}

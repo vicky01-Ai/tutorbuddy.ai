@@ -119,3 +119,13 @@
 - **What it was**: `Funnel` icon was imported into `components/notes/NotesManager.tsx` but not rendered.
 - **How found**: Running `npm run lint:check`.
 - **How fixed**: Removed `Funnel` from the import list.
+
+### Bug 25: AI Provider export mismatch in study-tools-generator
+- **What it was**: TypeScript TS2305 error: `getAiModel` was imported from `@/lib/ai/provider` instead of `getLLMModel`.
+- **How found**: Running `npm run type:check`.
+- **How fixed**: Updated import to `getLLMModel` and consumed `llm.model` across all study tools generator functions.
+
+### Bug 26: `prefer-const` ESLint violation in streak calculator
+- **What it was**: ESLint flagged `let checkDate = new Date(...)` in `lib/dashboard/streak.ts` as never reassigned.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Changed `let checkDate` to `const checkDate`.
