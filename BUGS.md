@@ -129,3 +129,14 @@
 - **What it was**: ESLint flagged `let checkDate = new Date(...)` in `lib/dashboard/streak.ts` as never reassigned.
 - **How found**: Running `npm run lint:check`.
 - **How fixed**: Changed `let checkDate` to `const checkDate`.
+
+### Bug 27: `react-hooks/set-state-in-effect` in `Hero3DScene.tsx`
+- **What it was**: Calling `setReducedMotion` and `setHasWebGL` synchronously within `useEffect` during initial render in React 19 triggered ESLint and Next.js compiler warnings.
+- **How found**: `npm run lint:check` caught synchronous setState in effect.
+- **How fixed**: Initialized state values using lazy state initializers (`useState(() => window.matchMedia(...).matches)`) and guarded context probe with `requestAnimationFrame`.
+
+### Bug 28: Playwright Strict Mode Violation in `tests/e2e/landing.spec.ts`
+- **What it was**: `page.getByRole('link', { name: /Start Studying Free/i })` resolved to two matching anchor tags: the Hero section CTA and the Pricing tier CTA.
+- **How found**: `npx playwright test tests/e2e/landing.spec.ts` failed on test 1.
+- **How fixed**: Updated locator in `tests/e2e/landing.spec.ts` to `page.getByRole('link', { name: /Start Studying Free/i }).first()`.
+
