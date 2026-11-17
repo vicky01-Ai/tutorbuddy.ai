@@ -8,12 +8,12 @@ import {
   SpeakerHigh,
   Sparkle,
   User,
-  ArrowSquareOut,
   Stop,
   BookmarkSimple,
   CheckCircle,
 } from '@phosphor-icons/react'
 import { OwlLogo } from '@/components/ui/OwlLogo'
+import { MarkdownMessage } from './MarkdownMessage'
 
 export interface ChatMessage {
   id: string
@@ -355,40 +355,6 @@ I follow a **Document-First Hybrid** approach: I always teach directly from your
     )
   }
 
-  // Helper to render text with clickable [p. N] citations
-  const renderMessageContent = (content: string) => {
-    const parts = content.split(/(\[(?:p\.|page|p)\s*\d+\])/gi)
-
-    return (
-      <span>
-        {parts.map((part, i) => {
-          const citationMatch = part.match(/\[(?:p\.|page|p)\s*(\d+)\]/i)
-          if (citationMatch) {
-            const pageNum = parseInt(citationMatch[1], 10)
-            return (
-              <button
-                key={i}
-                onClick={() => onCitationClick(pageNum)}
-                className="inline-flex items-center gap-0.5 mx-1 px-1.5 py-0.5 rounded-md text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xs cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--primary-soft)',
-                  color: 'var(--primary)',
-                  border: '1px solid var(--primary)',
-                }}
-                title={`Jump to Page ${pageNum}`}
-              >
-                <span>p. {pageNum}</span>
-                <ArrowSquareOut size={11} />
-              </button>
-            )
-          }
-
-          return <span key={i}>{part}</span>
-        })}
-      </span>
-    )
-  }
-
   // Save assistant message to personal notes with badge included
   const handleSaveMessageToNotes = async (msg: ChatMessage) => {
     try {
@@ -525,8 +491,12 @@ I follow a **Document-First Hybrid** approach: I always teach directly from your
                   </div>
                 )}
 
-                <div className="whitespace-pre-line">
-                  {renderMessageContent(msg.content)}
+                <div className="leading-relaxed">
+                  {isUser ? (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <MarkdownMessage content={msg.content} onCitationClick={onCitationClick} />
+                  )}
                 </div>
 
                 {/* Citation Chips bottom bar (Strictly hidden for Case 3 / General Knowledge) */}

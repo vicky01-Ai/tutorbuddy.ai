@@ -45,11 +45,18 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // 4. Upload to Supabase Storage bucket 'documents'
+    // 4. Upload to Supabase Storage bucket 'documents' with explicit MIME type
+    const mimeTypes: Record<string, string> = {
+      pdf: 'application/pdf',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      txt: 'text/plain; charset=utf-8',
+    }
+    const targetContentType = file.type || mimeTypes[validation.docType] || 'application/octet-stream'
+
     const { error: storageError } = await supabase.storage
       .from('documents')
       .upload(validation.storagePath, buffer, {
-        contentType: file.type || 'application/octet-stream',
+        contentType: targetContentType,
         upsert: false,
       })
 

@@ -132,6 +132,45 @@ export async function deleteDocument(documentId: string) {
 }
 
 /**
+ * Generate a secure, signed URL for viewing a document inline (without triggering download).
+ */
+export async function getDocumentViewUrl(documentId: string) {
+  const parsed = deleteDocumentSchema.safeParse({ documentId })
+  if (!parsed.success) {
+    return { error: 'Invalid document ID.' }
+  }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) {
+    return { error: 'Unauthorized.' }
+  }
+
+  const { data: doc, error: fetchError } = await supabase
+    .from('documents')
+    .select('storage_path')
+    .eq('id', parsed.data.documentId)
+    .eq('user_id', user.id)
+    .single()
+
+  if (fetchError || !doc) {
+    return { error: 'Document not found or access denied.' }
+  }
+
+  // 1-hour signed URL with inline display
+  const { data: signedData, error: signError } = await supabase.storage
+    .from('documents')
+    .createSignedUrl(doc.storage_path, 3600)
+
+  if (signError || !signedData?.signedUrl) {
+    return { error: 'Failed to generate view link.' }
+  }
+
+  return { url: signedData.signedUrl }
+}
+
+/**
  * Generate a secure, short-lived signed URL for downloading a document.
  */
 export async function getDocumentDownloadUrl(documentId: string) {
