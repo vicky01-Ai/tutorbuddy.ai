@@ -27,6 +27,11 @@ export async function login(formData: FormData) {
   })
 
   if (error) {
+    console.error('[AUTH_LOGIN_ERROR]', {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    })
     return { error: AUTH_ERROR_MESSAGE }
   }
 
@@ -49,7 +54,7 @@ export async function signup(formData: FormData) {
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
@@ -58,7 +63,21 @@ export async function signup(formData: FormData) {
   })
 
   if (error) {
+    console.error('[AUTH_SIGNUP_ERROR]', {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    })
     return { error: 'Could not create account. Please try again.' }
+  }
+
+  if (data?.user && !data?.session) {
+    console.log('[AUTH_SIGNUP_NOTICE] User created, awaiting email verification.')
+    return {
+      success: true,
+      requiresEmailVerification: true,
+      message: 'Account created! Please check your email inbox to confirm your account, then log in.',
+    }
   }
 
   revalidatePath('/', 'layout')

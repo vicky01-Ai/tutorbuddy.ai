@@ -48,4 +48,6 @@ next-env.d.ts
 # Test results
 test-results/
 playwright-report/
+supabase/.temp/
+tests/fixtures/Large_Study_Guide.pdf
 

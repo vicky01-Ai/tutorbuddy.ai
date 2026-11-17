@@ -1,0 +1,5 @@
+Summary of Machine Learning Fundamentals:
+
+Supervised learning uses labeled training data to predict outcomes.
+Unsupervised learning discovers hidden patterns or clusters in unlabeled data.
+Reinforcement learning trains agents via rewards and penalties.

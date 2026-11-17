@@ -1,4 +1,4 @@
-import { PDFParse } from 'pdf-parse'
+import { extractText } from 'unpdf'
 import mammoth from 'mammoth'
 import type { AllowedDocType } from '@/lib/security/file-validation'
 
@@ -58,11 +58,9 @@ export async function parseDocument(
 ): Promise<ParseResult> {
   try {
     if (docType === 'pdf') {
-      const parser = new PDFParse({ data: buffer })
-      const parsed = await parser.getText()
-      await parser.destroy()
+      const { totalPages, text: pageTexts } = await extractText(buffer, { mergePages: false })
 
-      if (!parsed || !parsed.pages || parsed.pages.length === 0) {
+      if (!totalPages || totalPages === 0 || !pageTexts || pageTexts.length === 0) {
         return {
           success: false,
           error: 'Could not read PDF structure or document has no pages.',
@@ -74,11 +72,11 @@ export async function parseDocument(
       const pages: ParsedPage[] = []
       let totalTextLength = 0
 
-      for (const page of parsed.pages) {
-        const text = (page.text || '').trim()
+      for (let i = 0; i < pageTexts.length; i++) {
+        const text = (pageTexts[i] || '').trim()
         totalTextLength += text.length
         pages.push({
-          pageNumber: page.num,
+          pageNumber: i + 1,
           content: text,
         })
       }

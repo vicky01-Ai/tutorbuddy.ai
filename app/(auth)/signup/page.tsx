@@ -8,14 +8,17 @@ import { Eye, EyeSlash } from '@phosphor-icons/react'
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   async function handleSubmit(formData: FormData) {
     setError(null)
+    setSuccess(null)
     startTransition(async () => {
       const result = await signup(formData)
       if (result?.error) setError(result.error)
+      if (result?.requiresEmailVerification) setSuccess(result.message)
     })
   }
 
@@ -46,6 +49,16 @@ export default function SignupPage() {
               style={{ backgroundColor: '#FDE8E5', color: '#D64545' }}
             >
               {error}
+            </div>
+          )}
+
+          {success && (
+            <div
+              className="mb-4 px-4 py-3 rounded-lg text-sm"
+              role="status"
+              style={{ backgroundColor: '#E7F5E8', color: '#2E9E57' }}
+            >
+              {success}
             </div>
           )}
 

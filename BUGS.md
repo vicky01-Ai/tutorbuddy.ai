@@ -160,4 +160,23 @@
 - **How found**: `tests/e2e/full-journey.spec.ts` skipped check failure.
 - **How fixed**: Synchronized `.env.local` parsing logic using `fs.readFileSync` matching `documents.spec.ts`.
 
+### Bug 33: Signup "Could not create account" Root Cause & Trigger Resilience
+- **What it was**: Submitting `/signup` returned *"Could not create account. Please try again."* because `NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co` in `.env.local` causes Node.js DNS/network resolution to fail (`[AUTH_SIGNUP_ERROR] { message: 'fetch failed', status: 0 }`). Additionally, the `001_profiles.sql` trigger lacked `on conflict` handling, explicit `INSERT` RLS policy, and exception isolation, risking PostgreSQL transaction aborts (`"Database error saving new user"`).
+- **How found**: Added server error logger in `app/actions/auth.ts` and submitted test account (`test1@example.com`, `Tutor1234`) via Browser Agent.
+- **How fixed**:
+  1. Added safe terminal logging in `app/actions/auth.ts` for `error.message`, `error.status`, and `error.code` (strictly zero passwords or tokens logged).
+  2. Hardened `supabase/migrations/001_profiles.sql` with fallback `'Student'` for empty names, `on conflict (id) do update`, explicit `INSERT` policy, and an `exception when others then` fail-safe block.
+  3. Added support for `data.user && !data.session` in `signup` and UI to inform user if Supabase email confirmation is required.
+
+### Bug 34: Next.js Turbopack Fake Worker Failure on Server-Side PDF Parsing
+- **What it was**: Uploading a PDF failed with: *"Failed to parse document: Setting up fake worker failed: Cannot find module '...\.next\dev\server\chunks\pdf.worker.mjs' imported from '...\1_uc_pdfjs-dist_legacy_build_pdf_mjs_...js'"*. `pdf-parse` / `pdfjs-dist` attempted to dynamically resolve `pdf.worker.mjs` within server chunks, which does not exist in Turbopack's bundled output.
+- **How found**: User attempted uploading a PDF document on `/documents`.
+- **How fixed**:
+  1. Migrated server-side PDF extraction from `pdf-parse` to `unpdf`, a modern standalone engine designed for Node.js / serverless that extracts text page-by-page without web workers.
+  2. Configured `serverExternalPackages: ['unpdf', 'pdfjs-dist']` in `next.config.ts`.
+  3. Kept viewer code cleanly isolated on the client side while server extraction runs exclusively in `lib/parsers/document-parser.ts`.
+  4. Verified page extraction for multi-page PDFs, special character names (`Module_1_DA&DV.pdf`), large PDFs (~15MB), DOCX, and TXT files.
+
+
+
 
