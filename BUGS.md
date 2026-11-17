@@ -69,3 +69,28 @@
 - **What it was**: ESLint `react-hooks/set-state-in-effect` flagged `setCurrentDocIdState` called directly inside `useEffect`.
 - **How found**: Running `npm run lint:check`.
 - **How fixed**: Wrapped `setCurrentDocIdState` updates inside `requestAnimationFrame`.
+
+### Bug 15: Vercel AI SDK `LanguageModelV1` type export change
+- **What it was**: TypeScript TS2724 error: `"ai"` has no exported member named `LanguageModelV1`.
+- **How found**: Running `npm run type:check`.
+- **How fixed**: Updated import in `lib/ai/provider.ts` to use `import type { LanguageModel } from 'ai'`.
+
+### Bug 16: Vercel AI SDK StreamText response method
+- **What it was**: TypeScript TS2551 error: `toDataStreamResponse` does not exist on `StreamTextResult`.
+- **How found**: Running `npm run type:check`.
+- **How fixed**: Used `result.toTextStreamResponse()` in `app/api/chat/route.ts`.
+
+### Bug 17: React 19 pure render violation with `Math.random`
+- **What it was**: ESLint flagged `Math.random()` in `ChatPanel.tsx` with `react-hooks/purity` error.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Created safe `generateId()` utility function using `crypto.randomUUID()`.
+
+### Bug 18: Stream chunk accumulator immutability warning
+- **What it was**: Modifying string variable across loop iterations in component scope triggered `react-hooks/immutability`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Maintained a local string buffer inside the streaming async reader loop and updated state via immutable `setMessages`.
+
+### Bug 19: Synchronous page state update on citation click
+- **What it was**: `setCurrentPage(targetPage)` called directly inside `useEffect` in `DocumentViewer.tsx` triggered `react-hooks/set-state-in-effect`.
+- **How found**: Running `npm run lint:check`.
+- **How fixed**: Wrapped `setCurrentPage(targetPage)` update in `requestAnimationFrame`.

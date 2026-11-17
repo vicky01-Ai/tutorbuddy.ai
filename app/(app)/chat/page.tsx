@@ -1,65 +1,92 @@
-'use client'
-
-import { Suspense } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { ArrowLeft, ChatCircleDots } from '@phosphor-icons/react'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { SplitChatLayout } from '@/components/chat/SplitChatLayout'
+import type { DocumentRow } from '@/app/actions/documents'
+import type { DocumentPageContent } from '@/components/chat/DocumentViewer'
+import { Plus, FileText } from '@phosphor-icons/react/dist/ssr'
 
-function ChatContent() {
-  const searchParams = useSearchParams()
-  const doc = searchParams.get('doc')
+export default async function ChatPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ doc?: string }>
+}) {
+  const { doc: docIdQuery } = await searchParams
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
 
-  return (
-    <div className="max-w-4xl mx-auto py-8">
-      <Link
-        href="/documents"
-        className="inline-flex items-center gap-2 text-sm font-semibold mb-6 hover:underline"
-        style={{ color: 'var(--primary)' }}
-      >
-        <ArrowLeft size={16} />
-        Back to Documents
-      </Link>
+  if (!user) {
+    redirect('/login')
+  }
 
-      <div
-        className="rounded-2xl p-8 border shadow-sm"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
+  // 1. Resolve active document
+  let activeDoc: DocumentRow | null = null
+
+  if (docIdQuery) {
+    const { data } = await supabase
+      .from('documents')
+      .select('*')
+      .eq('id', docIdQuery)
+      .eq('user_id', user.id)
+      .single()
+
+    activeDoc = (data as DocumentRow) || null
+  }
+
+  // Fallback to latest document if not provided or not found
+  if (!activeDoc) {
+    const { data: latestDocs } = await supabase
+      .from('documents')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+
+    if (latestDocs && latestDocs.length > 0) {
+      activeDoc = latestDocs[0] as DocumentRow
+    }
+  }
+
+  // 2. Empty state: user has zero documents
+  if (!activeDoc) {
+    return (
+      <div className="max-w-2xl mx-auto py-16 text-center">
         <div
-          className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+          className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
           style={{ backgroundColor: 'var(--primary-soft)', color: 'var(--primary)' }}
         >
-          <ChatCircleDots size={24} weight="fill" />
+          <FileText size={32} weight="bold" />
         </div>
-
-        <h1 className="text-2xl font-bold mb-2" style={{ color: 'var(--text)' }}>
-          Chat & Explanations
-        </h1>
-
-        {doc ? (
-          <div
-            className="p-4 rounded-xl my-4 text-sm font-mono border"
-            style={{ backgroundColor: 'var(--bg-page)', borderColor: 'var(--border)', color: 'var(--text)' }}
-          >
-            Active Document ID: <span className="font-bold text-primary">{doc}</span>
-          </div>
-        ) : (
-          <p className="text-sm my-4" style={{ color: 'var(--text-muted)' }}>
-            No document selected. Go to Documents to select a study document.
-          </p>
-        )}
-
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Coming in Step 3 — Split-pane view with document reader on left, AI tutor on right, RAG-grounded responses, and clickable page citations.
+        <h2 className="text-2xl font-bold mb-2" style={{ color: 'var(--text)' }}>
+          No study documents found
+        </h2>
+        <p className="text-sm mb-6 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          To start an AI-powered tutoring session, please upload your study materials first. TutorBuddy AI will extract the pages, format lessons, and answer your questions with citations.
         </p>
+        <Link
+          href="/documents"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm text-white shadow-sm hover:brightness-105 active:scale-95 transition-all"
+          style={{ backgroundColor: 'var(--primary)' }}
+        >
+          <Plus size={18} weight="bold" />
+          <span>Upload Document</span>
+        </Link>
       </div>
-    </div>
-  )
-}
+    )
+  }
 
-export default function ChatPage() {
-  return (
-    <Suspense fallback={<div>Loading chat...</div>}>
-      <ChatContent />
-    </Suspense>
-  )
+  // 3. Fetch document pages
+  const { data: pagesData } = await supabase
+    .from('document_pages')
+    .select('page_number, content')
+    .eq('document_id', activeDoc.id)
+    .eq('user_id', user.id)
+    .order('page_number', { ascending: true })
+
+  const pages: DocumentPageContent[] = (pagesData || []).map(p => ({
+    page_number: p.page_number,
+    content: p.content,
+  }))
+
+  return <SplitChatLayout document={activeDoc} pages={pages} />
 }
