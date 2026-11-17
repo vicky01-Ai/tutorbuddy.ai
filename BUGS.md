@@ -140,3 +140,24 @@
 - **How found**: `npx playwright test tests/e2e/landing.spec.ts` failed on test 1.
 - **How fixed**: Updated locator in `tests/e2e/landing.spec.ts` to `page.getByRole('link', { name: /Start Studying Free/i }).first()`.
 
+### Bug 29: Playwright Strict Mode Collision with Next.js Route Announcer
+- **What it was**: Next.js automatically injects `<div role="alert" id="__next-route-announcer__">` into the DOM for accessibility, causing `getByRole('alert')` to resolve to 2 elements when our custom alert was displayed.
+- **How found**: `tests/e2e/ui-theme.spec.ts` strict mode violation.
+- **How fixed**: Targeted alerts using `page.getByText(...)` and unique text matcher patterns.
+
+### Bug 30: Permissions-Policy Blocked Microphone Web Speech Input
+- **What it was**: `Permissions-Policy: camera=(), microphone=(), geolocation=()` prevented browser microphone access required for the Voice/Mic chat input feature.
+- **How found**: Security header audit in Step 8.
+- **How fixed**: Changed policy to `camera=(), microphone=(self), geolocation=()` in `next.config.ts`.
+
+### Bug 31: Missing HSTS Header in Security Configuration
+- **What it was**: `Strict-Transport-Security` header was missing from `next.config.ts`.
+- **How found**: Automated security audit in `tests/e2e/security.spec.ts`.
+- **How fixed**: Added `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+
+### Bug 32: Playwright Environment Variable Resolution in E2E Runner
+- **What it was**: In standalone Playwright execution, `process.env.NEXT_PUBLIC_SUPABASE_URL` was undefined in the test process unless explicitly read from `.env.local`, causing `isRealSupabase` to mis-evaluate.
+- **How found**: `tests/e2e/full-journey.spec.ts` skipped check failure.
+- **How fixed**: Synchronized `.env.local` parsing logic using `fs.readFileSync` matching `documents.spec.ts`.
+
+
