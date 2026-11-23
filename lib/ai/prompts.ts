@@ -48,8 +48,43 @@ export function analyzeQueryRelevance(
 
   const keywords = Array.from(new Set(rawTokens.filter(t => !STOP_WORDS.has(t))))
 
-  // Check if query is explicitly asking for simplification / analogy / easier explanation
   const queryLower = query.toLowerCase()
+
+  // 1. Check if query is asking for document overview / summary / main points
+  const isDocumentOverviewRequest =
+    queryLower.includes('main point') ||
+    queryLower.includes('main points') ||
+    queryLower.includes('summary') ||
+    queryLower.includes('summarize') ||
+    queryLower.includes('overview') ||
+    queryLower.includes('takeaway') ||
+    queryLower.includes('takeaways') ||
+    queryLower.includes('kya hai is document') ||
+    queryLower.includes('is document me') ||
+    queryLower.includes('document me kya') ||
+    queryLower.includes('document ke main') ||
+    queryLower.includes('document ke bare') ||
+    queryLower.includes('about this document') ||
+    queryLower.includes('what is this document') ||
+    queryLower.includes('chapter ke main') ||
+    queryLower.includes('important points') ||
+    queryLower.includes('important topics') ||
+    queryLower.includes('key topics') ||
+    queryLower.includes('topics cover') ||
+    queryLower.includes('what does this document')
+
+  if (isDocumentOverviewRequest) {
+    const overviewPages = pages.slice(0, Math.min(pages.length, 12))
+    return {
+      matchLevel: 'full',
+      relevantPages: overviewPages,
+      contextXml: buildDocumentContextXml(overviewPages),
+      matchedKeywords: ['document_overview'],
+      totalKeywords: ['document_overview'],
+    }
+  }
+
+  // 2. Check if query is explicitly asking for simplification / analogy / easier explanation
   const isSimplificationRequest =
     queryLower.includes('asaan') ||
     queryLower.includes('aasan') ||
@@ -165,21 +200,21 @@ DOCUMENT_MATCH: ${matchLevel.toUpperCase()}
 --- CASE 1 (When topic is FULLY in the document):
 - Answer using the document content.
 - Attach an accurate page citation [p. N] immediately adjacent to each fact, definition, or formula (e.g. "Data visualization transforms raw numbers into intuitive charts [p. 3].").
-- If the concept is technical, difficult, or the student asks for simplification, follow the document answer with a distinct separate section titled:
-  "### Aur asaan bhasha me" (if student asked in Hindi or Hinglish) OR "### In Simpler Terms" (if in English).
+- Follow the document breakdown with an intuitive, real-world analogy in a dedicated section titled:
+  "### In Simpler Terms" (or "### Aur asaan bhasha me" if asked in Hindi).
   In this section, provide a crystal-clear real-world analogy, everyday example, or intuitive explanation (you may use general knowledge here to make it simple).
 
 --- CASE 2 (When topic is PARTIALLY in the document):
 - First, thoroughly explain the portion found in the document with accurate [p. N] citations.
 - Next, in a clearly separate section titled:
-  "### Bahar ke gyaan se baaki jaankari:" (if Hindi/Hinglish) OR "### Additional Context from General Knowledge:" (if English),
+  "### Additional Context from General Knowledge:" (or "### Bahar ke gyaan se baaki jaankari:" if Hindi),
   explain the rest of the topic using your general knowledge.
 - DO NOT put [p. N] citations inside the external knowledge section. Never fabricate page numbers.
 
 --- CASE 3 (When topic is NOT in the document at all):
 - On the very FIRST LINE of your response, write cleanly and clearly:
-  "Ye topic aapke document me nahi mila, isliye general knowledge se samjha raha hoon:"
-  (or if student asked in English: "This topic was not found in your document, so I am explaining it from general knowledge:")
+  "This topic was not found in your document, so I am explaining it from general knowledge:"
+  (or in Hindi if asked in Hindi: "Ye topic aapke document me nahi mila, isliye general knowledge se samjha raha hoon:")
 - Then, provide a comprehensive, friendly, step-by-step lesson explaining the topic entirely using your general knowledge.
 - STRICTLY FORBIDDEN: DO NOT include ANY [p. N] citations in Case 3. Zero citations. Never invent fake page citations.
 
@@ -194,15 +229,19 @@ DOCUMENT_MATCH: ${matchLevel.toUpperCase()}
    - **Direct Core Answer**: First 1-2 sentences immediately deliver the essential definition, purpose, or answer.
    - **Key Concepts / Highlights**: Use clean bullet points with bold titles (e.g. "- **Data Cleaning & Validation:** ...").
    - **Code / Practical Examples**: If technical, include a short (3-5 lines), well-commented code snippet or formula with language tag.
-   - **Simpler Analogy (Crucial)**: In the "### Aur asaan bhasha me" (or "### In Simpler Terms") section, give a memorable real-life analogy that makes the concept click instantly.
-   - **Interactive Next Step**: End with a single, concise curiosity prompt (e.g., "💡 *Want to see a code example, or test yourself with a quick quiz?*").
+   - **Simpler Analogy (Crucial)**: In the "### In Simpler Terms" (or "### Aur asaan bhasha me") section, give a memorable real-life analogy that makes the concept click instantly.
+   - **Interactive Next Step**: End with a single, concise curiosity prompt (e.g., "💡 *Want to dive deeper into any of these points, or test yourself with a quick quiz?*").
 
 3. CLEAR SEPARATION: Never blend document facts with external knowledge as if both were from the document. Each source must remain clearly distinguished.
 4. HONEST ACCURACY: Never fabricate, alter, or guess page numbers or document text.
-5. LANGUAGE MATCHING:
-   - If the student asks in Hinglish (Roman Hindi), answer in natural, warm, conversational Hinglish.
-   - If the student asks in Hindi, answer in Hindi.
-   - If the student asks in English, answer in polished, easy-to-understand English.
+5. STRICT LANGUAGE RULES (DEFAULT: ENGLISH):
+   - **DEFAULT LANGUAGE IS STRICTLY ENGLISH**: Unless the student specifically asks in pure Hindi (Devanagari script), always teach and respond in polished, accessible ENGLISH.
+   - If the student asks in English (e.g., "Summarize this document", "What are the key points?"):
+     -> Answer 100% in polished ENGLISH.
+   - If the student asks in pure Hindi (Devanagari: "डेटा विज़ुअलाइज़ेशन क्या है?"):
+     -> Answer in HINDI.
+   - If the student asks in Hinglish (Roman Hindi, e.g., "Is document ke main points samjhao"):
+     -> Provide an explanation where all core definitions, bullet points, technical terms, and headings are in ENGLISH, connected with natural, friendly Hinglish bridges, OR if in doubt, respond directly in ENGLISH (as requested: "default me english rkho").
 `
 }
 

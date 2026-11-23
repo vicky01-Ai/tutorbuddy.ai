@@ -571,11 +571,11 @@ I follow a **Document-First** approach: I explain directly from your document wi
         style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
       >
         {[
-          'Is document ke main points samjhao',
-          'Is concept ko aur asaan bhasha me samjhao',
-          'Key terms aur unke definitions batao',
-          'Ek real-life analogy ke saath explain karo',
-          'Mujhse ek quick test sawal poocho',
+          'Summarize the main points of this document',
+          'Explain the core concepts in simpler terms',
+          'Give a real-world analogy for key topics',
+          'Key terms and their definitions',
+          'Quiz me on this chapter',
         ].map(chip => (
           <button
             key={chip}

@@ -1,13 +1,14 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { WarningCircle, ArrowClockwise, ArrowSquareOut } from '@phosphor-icons/react'
+import { WarningCircle, ArrowClockwise, ArrowSquareOut, BookOpen } from '@phosphor-icons/react'
 
 interface PdfCanvasViewerProps {
   documentId: string
   currentPage: number
   zoom: number // percentage, e.g. 100
   onTotalPagesLoaded?: (pages: number) => void
+  onSwitchToTextMode?: () => void
 }
 
 export function PdfCanvasViewer({
@@ -15,6 +16,7 @@ export function PdfCanvasViewer({
   currentPage,
   zoom,
   onTotalPagesLoaded,
+  onSwitchToTextMode,
 }: PdfCanvasViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -36,9 +38,21 @@ export function PdfCanvasViewer({
         // Configure worker to load from public directory
         pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
 
+        // 1. Fetch file as arrayBuffer first to verify HTTP status & size
+        const res = await fetch(fileUrl, { credentials: 'same-origin' })
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null)
+          throw new Error(errData?.error || `Unable to load original document (Status ${res.status}).`)
+        }
+
+        const arrayBuffer = await res.arrayBuffer()
+        if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+          throw new Error('Original document file is empty (0 bytes).')
+        }
+
+        // 2. Load PDF document into PDF.js from Uint8Array
         const loadingTask = pdfjs.getDocument({
-          url: fileUrl,
-          withCredentials: true,
+          data: new Uint8Array(arrayBuffer),
         })
 
         const loadedDoc = await loadingTask.promise
@@ -152,7 +166,16 @@ export function PdfCanvasViewer({
             {error}. You can view the document in clean study text mode or open it directly in a new tab.
           </p>
         </div>
-        <div className="flex items-center gap-2 mt-2">
+        <div className="flex items-center gap-2 mt-2 flex-wrap justify-center">
+          {onSwitchToTextMode && (
+            <button
+              onClick={onSwitchToTextMode}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-primary text-white hover:opacity-90 shadow-xs transition-opacity cursor-pointer"
+            >
+              <BookOpen size={14} weight="bold" />
+              <span>Switch to Study Text</span>
+            </button>
+          )}
           <button
             onClick={() => {
               setError(null)
@@ -169,7 +192,8 @@ export function PdfCanvasViewer({
             href={fileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary text-white hover:opacity-90 transition-opacity"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
           >
             <span>Open in Tab</span>
             <ArrowSquareOut size={14} />

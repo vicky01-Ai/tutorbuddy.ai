@@ -355,6 +355,7 @@ export function DocumentViewer({
             documentId={doc.id}
             currentPage={currentPage}
             zoom={zoom}
+            onSwitchToTextMode={() => setViewMode('text')}
           />
         </div>
       ) : (

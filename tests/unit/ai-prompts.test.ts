@@ -40,6 +40,15 @@ describe('Document-First Hybrid AI & Prompt Injection Defense', () => {
     expect(analysis.matchedKeywords).toContain('foundations')
   })
 
+  it('classifies document overview and summary requests as full document match', () => {
+    const analysisHinglish = analyzeQueryRelevance('Is document ke main points samjhao', samplePages)
+    expect(analysisHinglish.matchLevel).toBe('full')
+    expect(analysisHinglish.relevantPages.length).toBeGreaterThan(0)
+
+    const analysisEnglish = analyzeQueryRelevance('Summarize the main points of this document', samplePages)
+    expect(analysisEnglish.matchLevel).toBe('full')
+  })
+
   it('classifies simplification requests as partial to trigger Document + Extra explanation badge', () => {
     const analysis = analyzeQueryRelevance('is page ki line ko aur simple karke samjhao', samplePages)
     expect(analysis.matchLevel).toBe('partial')

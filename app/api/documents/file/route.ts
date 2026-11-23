@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     // 1. Fetch document record to verify ownership
     const { data: doc, error: fetchError } = await supabase
       .from('documents')
-      .select('id, name, storage_path, type')
+      .select('id, name, storage_path, type, user_id')
       .eq('id', parsed.data.id)
       .eq('user_id', user.id)
       .single()
@@ -38,20 +38,54 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Document not found or access denied.' }, { status: 404 })
     }
 
-    // 2. Download binary file directly from private storage bucket
-    const { data: fileBlob, error: downloadError } = await supabase.storage
-      .from('documents')
-      .download(doc.storage_path)
+    let buffer: Buffer | null = null
 
-    if (downloadError || !fileBlob) {
-      return NextResponse.json(
-        { error: 'Failed to load document file: ' + (downloadError?.message || 'File empty') },
-        { status: 500 }
-      )
+    // 2a. Try signed URL download first (avoids SSR cookie/storage RLS session quirks)
+    try {
+      const { data: signedData } = await supabase.storage
+        .from('documents')
+        .createSignedUrl(doc.storage_path, 300)
+
+      if (signedData?.signedUrl) {
+        const fileRes = await fetch(signedData.signedUrl)
+        if (fileRes.ok) {
+          const ab = await fileRes.arrayBuffer()
+          if (ab.byteLength > 0) {
+            buffer = Buffer.from(ab)
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[api/documents/file] Signed URL fetch error:', e)
     }
 
-    const arrayBuffer = await fileBlob.arrayBuffer()
-    const buffer = Buffer.from(arrayBuffer)
+    // 2b. Fallback to direct storage download
+    if (!buffer) {
+      try {
+        const { data: fileBlob, error: downloadError } = await supabase.storage
+          .from('documents')
+          .download(doc.storage_path)
+
+        if (!downloadError && fileBlob && fileBlob.size > 0) {
+          const ab = await fileBlob.arrayBuffer()
+          if (ab.byteLength > 0) {
+            buffer = Buffer.from(ab)
+          }
+        }
+      } catch (e) {
+        console.warn('[api/documents/file] Storage download error:', e)
+      }
+    }
+
+    if (!buffer || buffer.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Original PDF file is not available in storage. Please switch to Study Text mode to view the complete text.',
+        },
+        { status: 404 }
+      )
+    }
 
     const contentType =
       doc.type === 'pdf'
@@ -60,7 +94,7 @@ export async function GET(req: NextRequest) {
           ? 'text/plain; charset=utf-8'
           : 'application/octet-stream'
 
-    return new NextResponse(buffer, {
+    return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
         'Content-Type': contentType,
