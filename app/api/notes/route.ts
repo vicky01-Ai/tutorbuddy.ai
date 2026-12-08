@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 import {
   createNoteSchema,
   updateNoteSchema,
@@ -93,13 +94,37 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Document not found or access denied.' }, { status: 404 })
     }
 
-    // 2. Insert note
+    // 2. Prevent accidental duplicate submissions (same doc, page, and content)
+    const cleanContent = content.trim()
+    const { data: existingMatch } = await supabase
+      .from('notes')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('document_id', documentId)
+      .eq('source_page', sourcePage)
+      .eq('content', cleanContent)
+      .limit(1)
+      .maybeSingle()
+
+    if (existingMatch) {
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        note: {
+          ...existingMatch,
+          document_name: doc.name,
+          document_type: doc.type,
+        },
+      })
+    }
+
+    // 3. Insert note
     const { data: note, error: insertError } = await supabase
       .from('notes')
       .insert({
         user_id: user.id,
         document_id: documentId,
-        content: content.trim(),
+        content: cleanContent,
         color,
         source_page: sourcePage,
       })
@@ -107,7 +132,10 @@ export async function POST(req: Request) {
       .single()
 
     if (insertError || !note) {
-      return NextResponse.json({ error: 'Failed to save note.' }, { status: 500 })
+      return NextResponse.json(
+        { error: formatDatabaseError('notes/POST', 'Failed to save note.', insertError) },
+        { status: 500 }
+      )
     }
 
     const noteRecord: NoteRecord = {
@@ -215,7 +243,10 @@ export async function DELETE(req: Request) {
       .eq('user_id', user.id)
 
     if (error) {
-      return NextResponse.json({ error: 'Failed to delete note.' }, { status: 500 })
+      return NextResponse.json(
+        { error: formatDatabaseError('notes/DELETE', 'Failed to delete note.', error) },
+        { status: 500 }
+      )
     }
 
     return NextResponse.json({ success: true })

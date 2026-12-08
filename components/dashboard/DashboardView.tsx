@@ -26,6 +26,8 @@ export function DashboardView({
     totalStudyTimeFormatted,
     quizAccuracyPercent,
     levelMilestone,
+    flashcardProgress,
+    totalNotes = 0,
     documentStats,
     masteredTopics,
     requiresFocusTopics,
@@ -134,10 +136,20 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="pt-4 border-t mt-4 flex items-center justify-between text-xs" style={{ borderColor: 'var(--border)' }}>
-            <span style={{ color: 'var(--text-muted)' }}>
-              {documentStats.filter(d => d.isCompleted).length} of {documentStats.length} documents fully studied
-            </span>
+          <div className="pt-4 border-t mt-4 flex items-center justify-between gap-2 flex-wrap text-xs" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-3 flex-wrap" style={{ color: 'var(--text-muted)' }}>
+              <span>
+                {documentStats.filter(d => d.isCompleted).length} of {documentStats.length} docs completed
+              </span>
+              {flashcardProgress && (
+                <span>
+                  Flashcards: <strong style={{ color: 'var(--text)' }}>{flashcardProgress.mastered}/{flashcardProgress.total}</strong> mastered
+                </span>
+              )}
+              <span>
+                Revision Notes: <strong style={{ color: 'var(--text)' }}>{totalNotes}</strong>
+              </span>
+            </div>
             <Link href="/documents" className="font-semibold text-primary hover:underline inline-flex items-center gap-1">
               <span>View Materials</span>
               <ArrowRight size={12} />

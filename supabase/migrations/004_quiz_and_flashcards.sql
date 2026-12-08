@@ -23,7 +23,8 @@ create table if not exists public.quiz_attempts (
   total_questions integer not null default 0,
   answers jsonb not null default '[]'::jsonb,
   xp_earned integer not null default 0,
-  completed_at timestamptz not null default now()
+  completed_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
 );
 
 -- 3. Flashcards Table with Spaced Repetition fields

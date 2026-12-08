@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import 'katex/dist/katex.min.css'
 import './globals.css'
 import { ThemeProvider } from '@/components/providers/ThemeProvider'
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-theme="light" suppressHydrationWarning>
       <body>
         <ThemeProvider>
           {children}

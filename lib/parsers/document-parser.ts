@@ -58,7 +58,9 @@ export async function parseDocument(
 ): Promise<ParseResult> {
   try {
     if (docType === 'pdf') {
-      const { totalPages, text: pageTexts } = await extractText(buffer, { mergePages: false })
+      // Pass a fresh Uint8Array copy so unpdf/pdfjs transferables never detach caller's Buffer
+      const pdfBytesCopy = new Uint8Array(buffer)
+      const { totalPages, text: pageTexts } = await extractText(pdfBytesCopy, { mergePages: false })
 
       if (!totalPages || totalPages === 0 || !pageTexts || pageTexts.length === 0) {
         return {

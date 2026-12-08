@@ -124,5 +124,27 @@ describe('Dashboard Analytics & Aggregations', () => {
       expect(analytics.masteredTopics.map(t => t.topic)).toContain('Cellular Respiration')
       expect(analytics.requiresFocusTopics.map(t => t.topic)).toContain('Krebs Cycle')
     })
+
+    it('supports snake_case is_correct answers persisted by quiz/submit', () => {
+      const analytics = computeDashboardAnalytics({
+        documents: [],
+        totalStudySeconds: 0,
+        quizAttempts: [
+          {
+            score: 1,
+            total_questions: 2,
+            created_at: new Date().toISOString(),
+            answers: [
+              { question_id: 'q1', selected_option: 0, topic: 'SQL', is_correct: true },
+              { question_id: 'q2', selected_option: 1, topic: 'NoSQL', is_correct: false },
+            ],
+          },
+        ],
+        xp: 20,
+      })
+
+      expect(analytics.masteredTopics.map(t => t.topic)).toContain('SQL')
+      expect(analytics.requiresFocusTopics.map(t => t.topic)).toContain('NoSQL')
+    })
   })
 })

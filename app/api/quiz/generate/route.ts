@@ -4,6 +4,7 @@ import { quizGenerationRequestSchema } from '@/lib/schemas/quiz'
 import { generateQuizWithRetry } from '@/lib/ai/quiz-generator'
 import { analyzeWeakTopics } from '@/lib/quiz/weak-topics'
 import { checkAndIncrementDailyUsage } from '@/lib/ai/rate-limiter'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 export async function POST(req: NextRequest) {
   try {
@@ -112,8 +113,11 @@ export async function POST(req: NextRequest) {
       .select()
       .single()
 
-    if (saveErr) {
-      return NextResponse.json({ error: 'Failed to save quiz to database.' }, { status: 500 })
+    if (saveErr || !savedQuiz) {
+      return NextResponse.json(
+        { error: formatDatabaseError('quiz/generate', 'Failed to save quiz to database.', saveErr) },
+        { status: 500 }
+      )
     }
 
     return NextResponse.json({ success: true, quiz: savedQuiz })

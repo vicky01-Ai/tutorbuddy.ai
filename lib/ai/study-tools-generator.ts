@@ -1,5 +1,5 @@
-import { generateText } from 'ai'
-import { getLLMModel } from '@/lib/ai/provider'
+import { generateUnifiedText } from '@/lib/ai/provider'
+import { parseAiJsonWithSchema, selectContextPages } from '@/lib/ai/json-helper'
 import {
   onePageSummaryPayloadSchema,
   mindMapPayloadSchema,
@@ -14,19 +14,6 @@ interface PageContent {
   content: string
 }
 
-function cleanAiJsonResponse(raw: string): string {
-  let cleaned = raw.trim()
-  if (cleaned.startsWith('```json')) {
-    cleaned = cleaned.substring(7)
-  } else if (cleaned.startsWith('```')) {
-    cleaned = cleaned.substring(3)
-  }
-  if (cleaned.endsWith('```')) {
-    cleaned = cleaned.substring(0, cleaned.length - 3)
-  }
-  return cleaned.trim()
-}
-
 /**
  * Generates an executive One-Page Summary from document pages.
  */
@@ -34,8 +21,7 @@ export async function generateOnePageSummaryAI(
   documentName: string,
   pages: PageContent[]
 ): Promise<OnePageSummaryPayload> {
-  const documentContext = pages
-    .slice(0, 15) // First 15 pages for summary
+  const documentContext = selectContextPages(pages, 18)
     .map(p => `[Page ${p.page_number}]:\n${p.content}`)
     .join('\n\n---\n\n')
 
@@ -69,16 +55,13 @@ Return ONLY valid JSON matching this exact structure:
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const llm = getLLMModel()
-      const response = await generateText({
-        model: llm.model,
+      const response = await generateUnifiedText({
         prompt,
         temperature: 0.2,
       })
 
-      const rawJson = cleanAiJsonResponse(response.text)
-      const parsed = JSON.parse(rawJson)
-      return onePageSummaryPayloadSchema.parse(parsed)
+      const parsed = parseAiJsonWithSchema(response.text, onePageSummaryPayloadSchema)
+      if (parsed.success) return parsed.data
     } catch {}
   }
 
@@ -117,8 +100,7 @@ export async function generateMindMapAI(
   documentName: string,
   pages: PageContent[]
 ): Promise<MindMapPayload> {
-  const documentContext = pages
-    .slice(0, 15)
+  const documentContext = selectContextPages(pages, 18)
     .map(p => `[Page ${p.page_number}]:\n${p.content}`)
     .join('\n\n---\n\n')
 
@@ -161,16 +143,13 @@ Return ONLY valid JSON matching this schema:
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const llm = getLLMModel()
-      const response = await generateText({
-        model: llm.model,
+      const response = await generateUnifiedText({
         prompt,
         temperature: 0.2,
       })
 
-      const rawJson = cleanAiJsonResponse(response.text)
-      const parsed = JSON.parse(rawJson)
-      return mindMapPayloadSchema.parse(parsed)
+      const parsed = parseAiJsonWithSchema(response.text, mindMapPayloadSchema)
+      if (parsed.success) return parsed.data
     } catch {}
   }
 
@@ -265,15 +244,12 @@ Return ONLY valid JSON matching this schema:
 }`
 
   try {
-    const llm = getLLMModel()
-    const response = await generateText({
-      model: llm.model,
+    const response = await generateUnifiedText({
       prompt,
       temperature: 0.2,
     })
-    const rawJson = cleanAiJsonResponse(response.text)
-    const parsed = JSON.parse(rawJson)
-    return studyPlanPayloadSchema.parse(parsed)
+    const parsed = parseAiJsonWithSchema(response.text, studyPlanPayloadSchema)
+    if (parsed.success) return parsed.data
   } catch {}
 
   const schedule = []

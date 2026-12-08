@@ -20,7 +20,7 @@ export default async function DashboardPage() {
     .from('profiles')
     .select('display_name, xp')
     .eq('id', user.id)
-    .single()
+    .maybeSingle()
 
   // 2. Fetch user documents
   const { data: docsData } = await supabase
@@ -48,18 +48,28 @@ export default async function DashboardPage() {
   const totalStudySeconds = activities.reduce((sum, a) => sum + (a.duration_seconds || 0), 0)
   const streakStats = calculateStreakStats(activities)
 
-  // 4. Fetch quiz attempts
-  const { data: attemptsData } = await supabase
-    .from('quiz_attempts')
-    .select('score, total_questions, answers, created_at')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  // 4. Fetch quiz attempts, flashcards & notes counts in parallel
+  const [attemptsRes, flashcardsRes, notesRes] = await Promise.all([
+    supabase
+      .from('quiz_attempts')
+      .select('score, total_questions, answers, completed_at')
+      .eq('user_id', user.id)
+      .order('completed_at', { ascending: false }),
+    supabase
+      .from('flashcards')
+      .select('rating, next_due')
+      .eq('user_id', user.id),
+    supabase
+      .from('notes')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id),
+  ])
 
-  const quizAttempts: QuizAttemptRecord[] = (attemptsData || []).map(a => ({
+  const quizAttempts: QuizAttemptRecord[] = (attemptsRes.data || []).map(a => ({
     score: a.score || 0,
     total_questions: a.total_questions || 0,
     answers: Array.isArray(a.answers) ? a.answers : [],
-    created_at: a.created_at,
+    created_at: a.completed_at,
   }))
 
   // 5. Compute full analytics
@@ -68,6 +78,8 @@ export default async function DashboardPage() {
     totalStudySeconds,
     quizAttempts,
     xp: profile?.xp || 0,
+    flashcards: flashcardsRes.data || [],
+    totalNotes: notesRes.count || 0,
   })
 
   const userDisplayName =

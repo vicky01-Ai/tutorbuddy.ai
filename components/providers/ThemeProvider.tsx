@@ -19,8 +19,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stored = localStorage.getItem('theme') as Theme | null
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    const resolved = stored ?? (prefersDark ? 'dark' : 'light')
+    const resolved: Theme = stored === 'dark' ? 'dark' : 'light'
     document.documentElement.setAttribute('data-theme', resolved)
     requestAnimationFrame(() => {
       setTheme(resolved)

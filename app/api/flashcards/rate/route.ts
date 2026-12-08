@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { flashcardRatingSchema } from '@/lib/schemas/flashcard'
 import { calculateNextReview } from '@/lib/srs/spaced-repetition'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 export async function POST(req: NextRequest) {
   try {
@@ -49,7 +50,10 @@ export async function POST(req: NextRequest) {
       .eq('user_id', user.id)
 
     if (updateErr) {
-      return NextResponse.json({ error: 'Failed to update flashcard.' }, { status: 500 })
+      return NextResponse.json(
+        { error: formatDatabaseError('flashcards/rate', 'Failed to update flashcard.', updateErr) },
+        { status: 500 }
+      )
     }
 
     // 4. Award XP

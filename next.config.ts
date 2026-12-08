@@ -1,10 +1,38 @@
 import type { NextConfig } from 'next'
 
+const extraAllowedOrigins = (process.env.ALLOWED_ACTION_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean)
+
+const sharedTunnelOrigins = [
+  'localhost:3000',
+  '127.0.0.1:3000',
+  '**.devtunnels.ms',
+  '**.ngrok-free.app',
+  '**.ngrok-free.dev',
+  '**.ngrok.io',
+  '**.trycloudflare.com',
+  '**.loca.lt',
+  ...extraAllowedOrigins,
+]
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ['unpdf', 'pdfjs-dist'],
+  allowedDevOrigins: [
+    'localhost',
+    '127.0.0.1',
+    '*.devtunnels.ms',
+    '**.devtunnels.ms',
+    '*.ngrok-free.app',
+    '*.ngrok-free.dev',
+    '*.trycloudflare.com',
+    ...extraAllowedOrigins,
+  ],
   experimental: {
     serverActions: {
       bodySizeLimit: '25mb',
+      allowedOrigins: sharedTunnelOrigins,
     },
   },
   async headers() {
@@ -41,6 +69,9 @@ const nextConfig: NextConfig = {
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+              "worker-src 'self' blob:",
+              "child-src 'self' blob:",
+              "object-src 'none'",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
               "img-src 'self' data: blob: https:",

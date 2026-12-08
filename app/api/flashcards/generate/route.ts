@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { flashcardGenerationRequestSchema } from '@/lib/schemas/flashcard'
 import { generateFlashcardsWithRetry } from '@/lib/ai/flashcard-generator'
 import { checkAndIncrementDailyUsage } from '@/lib/ai/rate-limiter'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 export async function POST(req: NextRequest) {
   try {
@@ -85,7 +86,10 @@ export async function POST(req: NextRequest) {
       .select()
 
     if (insertErr) {
-      return NextResponse.json({ error: 'Failed to save flashcards.' }, { status: 500 })
+      return NextResponse.json(
+        { error: formatDatabaseError('flashcards/generate', 'Failed to save flashcards.', insertErr) },
+        { status: 500 }
+      )
     }
 
     return NextResponse.json({ success: true, flashcards: inserted || [] })

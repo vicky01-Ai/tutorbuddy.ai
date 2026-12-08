@@ -1,6 +1,15 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('UI Theme, Mobile Viewports & Console Quality Audits', () => {
+  test('Defaults to light mode even when browser/OS prefers dark color scheme', async ({ browser }) => {
+    const darkOsContext = await browser.newContext({ colorScheme: 'dark' })
+    const darkOsPage = await darkOsContext.newPage()
+    await darkOsPage.goto('/')
+    await darkOsPage.waitForLoadState('networkidle')
+    await expect(darkOsPage.locator('html')).toHaveAttribute('data-theme', 'light')
+    await darkOsContext.close()
+  })
+
   test('Theme toggle applies dark theme class and data-theme attribute', async ({ page }) => {
     await page.goto('/')
 

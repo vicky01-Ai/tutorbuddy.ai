@@ -39,24 +39,35 @@ export async function GET(req: NextRequest) {
     }
 
     let buffer: Buffer | null = null
+    let lastStorageError = ''
 
-    // 2a. Try signed URL download first (avoids SSR cookie/storage RLS session quirks)
+    // 2a. Try signed URL download first (avoids SSR cookie/storage RLS quirks)
     try {
-      const { data: signedData } = await supabase.storage
+      const { data: signedData, error: signError } = await supabase.storage
         .from('documents')
         .createSignedUrl(doc.storage_path, 300)
 
-      if (signedData?.signedUrl) {
-        const fileRes = await fetch(signedData.signedUrl)
+      if (signError) {
+        lastStorageError = signError.message
+        console.warn('[api/documents/file] createSignedUrl error:', signError.message)
+      } else if (signedData?.signedUrl) {
+        const fileRes = await fetch(signedData.signedUrl, { cache: 'no-store' })
         if (fileRes.ok) {
           const ab = await fileRes.arrayBuffer()
           if (ab.byteLength > 0) {
             buffer = Buffer.from(ab)
+          } else {
+            lastStorageError = 'Stored file is 0 bytes (please re-upload this document).'
           }
+        } else {
+          lastStorageError = `Storage signed URL returned HTTP ${fileRes.status}`
+          console.warn('[api/documents/file] Signed URL HTTP error:', fileRes.status)
         }
       }
-    } catch (e) {
-      console.warn('[api/documents/file] Signed URL fetch error:', e)
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Signed URL fetch error'
+      lastStorageError = msg
+      console.warn('[api/documents/file] Signed URL fetch error:', msg)
     }
 
     // 2b. Fallback to direct storage download
@@ -66,22 +77,30 @@ export async function GET(req: NextRequest) {
           .from('documents')
           .download(doc.storage_path)
 
-        if (!downloadError && fileBlob && fileBlob.size > 0) {
+        if (downloadError) {
+          lastStorageError = downloadError.message || lastStorageError
+          console.warn('[api/documents/file] Storage download error:', downloadError.message)
+        } else if (fileBlob && fileBlob.size > 0) {
           const ab = await fileBlob.arrayBuffer()
           if (ab.byteLength > 0) {
             buffer = Buffer.from(ab)
           }
+        } else if (fileBlob && fileBlob.size === 0) {
+          lastStorageError = 'Stored file is 0 bytes (please re-upload this document).'
         }
-      } catch (e) {
-        console.warn('[api/documents/file] Storage download error:', e)
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : 'Storage download error'
+        lastStorageError = msg
+        console.warn('[api/documents/file] Storage download error:', msg)
       }
     }
 
     if (!buffer || buffer.length === 0) {
       return NextResponse.json(
         {
-          error:
-            'Original PDF file is not available in storage. Please switch to Study Text mode to view the complete text.',
+          error: lastStorageError
+            ? `Unable to load original file from storage (${lastStorageError}). Please re-upload this document or switch to Study Text mode.`
+            : 'Original file is missing or empty in storage. Please re-upload this document or switch to Study Text mode.',
         },
         { status: 404 }
       )
@@ -92,7 +111,7 @@ export async function GET(req: NextRequest) {
         ? 'application/pdf'
         : doc.type === 'txt'
           ? 'text/plain; charset=utf-8'
-          : 'application/octet-stream'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
@@ -100,7 +119,9 @@ export async function GET(req: NextRequest) {
         'Content-Type': contentType,
         'Content-Disposition': `inline; filename="${encodeURIComponent(doc.name)}"`,
         'Content-Length': buffer.length.toString(),
-        'Cache-Control': 'private, max-age=3600',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
         'X-Content-Type-Options': 'nosniff',
       },
     })

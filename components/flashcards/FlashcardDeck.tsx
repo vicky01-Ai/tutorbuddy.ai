@@ -46,6 +46,7 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
   const [isGenerating, setIsGenerating] = useState(false)
   const [totalXpGained, setTotalXpGained] = useState(0)
   const [savedNoteCardId, setSavedNoteCardId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   // 1. Fetch flashcards for document
   const fetchFlashcards = useCallback(async (docId: string, isDueOnly: boolean) => {
@@ -77,6 +78,7 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
   const handleGenerate = async () => {
     if (!selectedDocId) return
     setIsGenerating(true)
+    setActionError(null)
     try {
       const res = await fetch('/api/flashcards/generate', {
         method: 'POST',
@@ -87,9 +89,14 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
           count: 10,
         }),
       })
-      if (res.ok) {
-        await fetchFlashcards(selectedDocId, dueOnly)
+      const json = await res.json().catch(() => null)
+      if (!res.ok || json?.error) {
+        setActionError(json?.error || 'Failed to generate flashcards.')
+        return
       }
+      await fetchFlashcards(selectedDocId, dueOnly)
+    } catch {
+      setActionError('Network error while generating flashcards.')
     } finally {
       setIsGenerating(false)
     }
@@ -145,6 +152,7 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
   // 6. Save current flashcard to Personal Notes
   const handleSaveFlashcardToNotes = async () => {
     if (!currentCard || !selectedDocId) return
+    setActionError(null)
     try {
       const content = `**Flashcard: ${currentCard.topic}**\n\n**Q:** ${currentCard.front_question}\n\n**A:** ${currentCard.back_answer}`
       const res = await fetch('/api/notes', {
@@ -160,8 +168,13 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
       if (res.ok) {
         setSavedNoteCardId(currentCard.id)
         setTimeout(() => setSavedNoteCardId(null), 2500)
+      } else {
+        const json = await res.json().catch(() => null)
+        setActionError(json?.error || 'Failed to save flashcard to notes.')
       }
-    } catch {}
+    } catch {
+      setActionError('Network error while saving note.')
+    }
   }
 
   const currentCard = flashcards[currentIndex]
@@ -278,6 +291,16 @@ export function FlashcardDeck({ documents, activeDocumentId }: FlashcardDeckProp
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="px-4 py-3 rounded-xl text-sm font-medium border"
+          style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger)', borderColor: 'var(--danger)' }}
+        >
+          {actionError}
+        </div>
+      )}
 
       {/* Main Flashcard Card (Interactive 3D Flip) matching design/Personal_notes_view.png */}
       {totalCards > 0 && currentCard ? (

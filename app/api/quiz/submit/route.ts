@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { quizAttemptSubmissionSchema, type QuizQuestion } from '@/lib/schemas/quiz'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 export async function POST(req: NextRequest) {
   try {
@@ -64,7 +65,10 @@ export async function POST(req: NextRequest) {
       .single()
 
     if (attemptErr) {
-      return NextResponse.json({ error: 'Failed to record quiz attempt.' }, { status: 500 })
+      return NextResponse.json(
+        { error: formatDatabaseError('quiz/submit', 'Failed to record quiz attempt.', attemptErr) },
+        { status: 500 }
+      )
     }
 
     // 3. Update user profile XP

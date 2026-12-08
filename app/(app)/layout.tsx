@@ -1,8 +1,11 @@
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { AppShell } from '@/components/layout/AppShell'
 import { DocumentProvider } from '@/components/providers/DocumentProvider'
+import { WorkspaceLayoutProvider } from '@/components/providers/WorkspaceLayoutProvider'
 import type { DocumentRow } from '@/app/actions/documents'
 import { calculateStreakStats, type ActivityRecord } from '@/lib/dashboard/streak'
 
@@ -17,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .from('profiles')
     .select('display_name, xp')
     .eq('id', user.id)
-    .single()
+    .maybeSingle()
 
   // Fetch study activity to compute live streak
   const { data: activitiesData } = await supabase
@@ -45,20 +48,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const initialDocs = (documents as DocumentRow[]) || []
 
   return (
-    <DocumentProvider initialDocuments={initialDocs}>
-      <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-page)' }}>
-        <Sidebar />
-        <TopBar
-          userDisplayName={profile?.display_name ?? user.email?.split('@')[0] ?? 'User'}
-          xp={profile?.xp ?? 0}
-          streak={streakStats.currentStreak}
-        />
-        <main className="pl-64 pt-16 min-h-screen">
-          <div className="p-8 max-w-7xl mx-auto">
-            {children}
+    <Suspense fallback={<div className="min-h-screen" style={{ backgroundColor: 'var(--bg-page)' }} />}>
+      <DocumentProvider initialDocuments={initialDocs}>
+        <WorkspaceLayoutProvider>
+          <div className="min-h-dvh w-full overflow-x-hidden" style={{ backgroundColor: 'var(--bg-page)' }}>
+            <Sidebar />
+            <TopBar
+              userDisplayName={profile?.display_name ?? user.email?.split('@')[0] ?? 'User'}
+              xp={profile?.xp ?? 0}
+              streak={streakStats.currentStreak}
+            />
+            <AppShell>
+              {children}
+            </AppShell>
           </div>
-        </main>
-      </div>
-    </DocumentProvider>
+        </WorkspaceLayoutProvider>
+      </DocumentProvider>
+    </Suspense>
   )
 }

@@ -4,10 +4,13 @@ export interface QuizAttemptRecord {
   score: number
   total_questions: number
   answers: Array<{
-    questionId: string
-    selectedOption: number
+    questionId?: string
+    question_id?: string
+    selectedOption?: number
+    selected_option?: number
     topic: string
     isCorrect?: boolean
+    is_correct?: boolean
   }>
   created_at: string
 }
@@ -28,12 +31,20 @@ export interface LevelMilestone {
   xpToNextLevel: number
 }
 
+export interface FlashcardProgressSummary {
+  total: number
+  mastered: number
+  due: number
+}
+
 export interface DashboardSummary {
   overallCompletionPercent: number
   totalStudyTimeFormatted: string
   totalStudyTimeSeconds: number
   quizAccuracyPercent: number
   levelMilestone: LevelMilestone
+  flashcardProgress?: FlashcardProgressSummary
+  totalNotes?: number
   documentStats: Array<{
     id: string
     name: string
@@ -95,11 +106,15 @@ export function computeDashboardAnalytics({
   totalStudySeconds,
   quizAttempts,
   xp,
+  flashcards = [],
+  totalNotes = 0,
 }: {
   documents: DocumentRow[]
   totalStudySeconds: number
   quizAttempts: QuizAttemptRecord[]
   xp: number
+  flashcards?: Array<{ rating?: string | null; next_due?: string | null }>
+  totalNotes?: number
 }): DashboardSummary {
   // 1. Overall Completion
   let totalPagesAcrossDocs = 0
@@ -148,7 +163,7 @@ export function computeDashboardAnalytics({
         }
         const t = topicStatsMap.get(topic)!
         t.total += 1
-        if (ans.isCorrect) {
+        if (ans.isCorrect || ans.is_correct) {
           t.correct += 1
         }
       }
@@ -183,8 +198,14 @@ export function computeDashboardAnalytics({
   masteredTopics.sort((a, b) => b.accuracy - a.accuracy)
   requiresFocusTopics.sort((a, b) => a.accuracy - b.accuracy)
 
-  // 4. XP Level
+  // 4. XP Level & Flashcard Mastery
   const levelMilestone = calculateLevelMilestone(xp)
+  const nowIso = new Date().toISOString()
+  const flashcardProgress: FlashcardProgressSummary = {
+    total: flashcards.length,
+    mastered: flashcards.filter(f => f.rating === 'knew_it').length,
+    due: flashcards.filter(f => !f.next_due || f.next_due <= nowIso).length,
+  }
 
   return {
     overallCompletionPercent,
@@ -192,6 +213,8 @@ export function computeDashboardAnalytics({
     totalStudyTimeSeconds: totalStudySeconds,
     quizAccuracyPercent,
     levelMilestone,
+    flashcardProgress,
+    totalNotes,
     documentStats,
     masteredTopics,
     requiresFocusTopics,

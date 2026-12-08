@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { generateMindMapRequestSchema } from '@/lib/schemas/study-tools'
 import { generateMindMapAI } from '@/lib/ai/study-tools-generator'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 export async function GET(req: Request) {
   try {
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
       .eq('user_id', user.id)
       .eq('document_id', documentId)
       .eq('tool_type', 'mindmap')
-      .single()
+      .maybeSingle()
 
     return NextResponse.json({ mindMap: cached?.content || null })
   } catch {
@@ -74,12 +75,13 @@ export async function POST(req: Request) {
       .from('document_pages')
       .select('page_number, content')
       .eq('document_id', documentId)
+      .eq('user_id', user.id)
       .order('page_number', { ascending: true })
 
     const mindMapPayload = await generateMindMapAI(doc.name, pages || [])
 
     // 3. Upsert cached mind map
-    await supabase.from('study_summaries').upsert(
+    const { error: upsertErr } = await supabase.from('study_summaries').upsert(
       {
         user_id: user.id,
         document_id: documentId,
@@ -89,6 +91,13 @@ export async function POST(req: Request) {
       },
       { onConflict: 'user_id,document_id,tool_type' }
     )
+
+    if (upsertErr) {
+      return NextResponse.json(
+        { error: formatDatabaseError('study-tools/mindmap', 'Failed to save mind map to database.', upsertErr) },
+        { status: 500 }
+      )
+    }
 
     return NextResponse.json({ success: true, mindMap: mindMapPayload })
   } catch {

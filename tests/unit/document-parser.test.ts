@@ -27,6 +27,21 @@ describe('parseDocument', () => {
     expect(result.pages[0].content).toContain('Hello TutorBuddy')
   })
 
+  it('preserves caller Buffer and underlying ArrayBuffer without detaching during PDF parse', async () => {
+    const raw = Buffer.from(
+      '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<<>>>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 12 Tf 72 712 Td (Hello TutorBuddy AI Study Engine) Tj ET\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000056 00000 n \n0000000111 00000 n \n0000000212 00000 n \ntrailer<</Size 5/Root 1 0 R>>\nstartxref\n306\n%%EOF'
+    )
+    const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
+    const uploadBuffer = Buffer.from(ab)
+    const originalLength = uploadBuffer.length
+
+    const result = await parseDocument(uploadBuffer, 'pdf')
+    expect(result.success).toBe(true)
+    expect(ab.detached).toBe(false)
+    expect(uploadBuffer.length).toBe(originalLength)
+    expect(Buffer.compare(uploadBuffer, raw)).toBe(0)
+  })
+
   it('detects scanned / image-only or empty PDF and returns informative error message', async () => {
     // Valid PDF without text stream
     const emptyPdf = Buffer.from(

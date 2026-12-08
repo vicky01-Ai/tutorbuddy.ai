@@ -2,21 +2,39 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { SplitChatLayout } from '@/components/chat/SplitChatLayout'
+import { ChatPanel } from '@/components/chat/ChatPanel'
 import type { DocumentRow } from '@/app/actions/documents'
 import type { DocumentPageContent } from '@/components/chat/DocumentViewer'
-import { Plus, FileText } from '@phosphor-icons/react/dist/ssr'
+import { Plus, FileText, Sparkle } from '@phosphor-icons/react/dist/ssr'
 
 export default async function ChatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ doc?: string }>
+  searchParams: Promise<{ doc?: string; page?: string; mode?: string }>
 }) {
-  const { doc: docIdQuery } = await searchParams
+  const { doc: docIdQuery, page: pageQuery, mode: modeQuery } = await searchParams
+  const parsedPage = pageQuery ? parseInt(pageQuery, 10) : 1
+  const initialPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1
+  const isExplicitGeneralMode = modeQuery === 'general'
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
     redirect('/login')
+  }
+
+  // General ChatGPT-style mode when explicitly opened without a document
+  if (isExplicitGeneralMode) {
+    return (
+      <div className="h-[calc(100vh-4.5rem)] min-h-[540px] max-w-5xl mx-auto w-full">
+        <ChatPanel
+          documentId={null}
+          documentName="General AI Assistant"
+          mode="general"
+          layoutMode="full"
+        />
+      </div>
+    )
   }
 
   // 1. Resolve active document
@@ -63,14 +81,28 @@ export default async function ChatPage({
         <p className="text-sm mb-6 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           To start an AI-powered tutoring session, please upload your study materials first. TutorBuddy AI will extract the pages, format lessons, and answer your questions with citations.
         </p>
-        <Link
-          href="/documents"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm text-white shadow-sm hover:brightness-105 active:scale-95 transition-all"
-          style={{ backgroundColor: 'var(--primary)' }}
-        >
-          <Plus size={18} weight="bold" />
-          <span>Upload Document</span>
-        </Link>
+        <div className="flex items-center justify-center gap-3 flex-wrap">
+          <Link
+            href="/documents"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm text-white shadow-sm hover:brightness-105 active:scale-95 transition-all"
+            style={{ backgroundColor: 'var(--primary)' }}
+          >
+            <Plus size={18} weight="bold" />
+            <span>Upload Document</span>
+          </Link>
+          <Link
+            href="/chat?mode=general"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm border shadow-sm hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text)',
+            }}
+          >
+            <Sparkle size={18} weight="fill" style={{ color: 'var(--primary)' }} />
+            <span>Start General AI Chat</span>
+          </Link>
+        </div>
       </div>
     )
   }
@@ -88,5 +120,5 @@ export default async function ChatPage({
     content: p.content,
   }))
 
-  return <SplitChatLayout document={activeDoc} pages={pages} />
+  return <SplitChatLayout document={activeDoc} pages={pages} initialPage={initialPage} />
 }

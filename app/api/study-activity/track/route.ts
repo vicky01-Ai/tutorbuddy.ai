@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
+import { formatDatabaseError } from '@/lib/supabase/db-error'
 
 const trackActivitySchema = z.object({
   durationSeconds: z.number().int().min(0).max(86400).default(0),
@@ -37,10 +38,10 @@ export async function POST(req: Request) {
       .select('id, duration_seconds, pages_studied, xp_earned')
       .eq('user_id', user.id)
       .eq('activity_date', todayStr)
-      .single()
+      .maybeSingle()
 
     if (existing) {
-      await supabase
+      const { error: updateErr } = await supabase
         .from('study_activity')
         .update({
           duration_seconds: existing.duration_seconds + durationSeconds,
@@ -49,14 +50,28 @@ export async function POST(req: Request) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', existing.id)
+
+      if (updateErr) {
+        return NextResponse.json(
+          { error: formatDatabaseError('study-activity/update', 'Failed to save study activity.', updateErr) },
+          { status: 500 }
+        )
+      }
     } else {
-      await supabase.from('study_activity').insert({
+      const { error: insertErr } = await supabase.from('study_activity').insert({
         user_id: user.id,
         activity_date: todayStr,
         duration_seconds: durationSeconds,
         pages_studied: pagesStudied,
         xp_earned: xpEarned,
       })
+
+      if (insertErr) {
+        return NextResponse.json(
+          { error: formatDatabaseError('study-activity/insert', 'Failed to save study activity.', insertErr) },
+          { status: 500 }
+        )
+      }
     }
 
     // Increment profile XP if earned

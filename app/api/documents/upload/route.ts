@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { validateDocumentFile } from '@/lib/security/file-validation'
 import { parseDocument } from '@/lib/parsers/document-parser'
+import { indexDocumentForRag } from '@/lib/parsers/index-persistence'
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,12 +37,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validation.error || 'Invalid file.' }, { status: 400 })
     }
 
-    // 3. Server-side parse document
-    const parseResult = await parseDocument(buffer, validation.docType)
+    // 3. Server-side parse document (pass copy so parser never detaches upload buffer)
+    const parseResult = await parseDocument(Buffer.from(buffer), validation.docType)
     if (!parseResult.success) {
       return NextResponse.json(
         { error: parseResult.error || 'Failed to parse document text.' },
         { status: 400 }
+      )
+    }
+
+    if (buffer.length === 0 || buffer.length !== file.size) {
+      return NextResponse.json(
+        { error: 'File buffer integrity check failed before storage upload.' },
+        { status: 500 }
       )
     }
 
@@ -113,9 +121,22 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // 7. Index semantic chunks (+ optional embeddings) and chapter outline for RAG
+    const ragIndexResult = await indexDocumentForRag({
+      supabase,
+      documentId: docData.id,
+      userId: user.id,
+      pages: parseResult.pages.map(p => ({
+        pageNumber: p.pageNumber,
+        content: p.content,
+      })),
+    })
+
     return NextResponse.json({
       success: true,
       document: docData,
+      indexedChunks: ragIndexResult.chunks.length,
+      chaptersDetected: ragIndexResult.chapters.length,
     })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Internal Server Error'

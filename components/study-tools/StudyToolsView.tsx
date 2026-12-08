@@ -51,6 +51,7 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
   const [hoursPerDay, setHoursPerDay] = useState<number>(2)
   const [studyPlan, setStudyPlan] = useState<StudyPlanPayload | null>(null)
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false)
+  const [toolError, setToolError] = useState<string | null>(null)
 
   // Pomodoro Timer state
   const [timerSeconds, setTimerSeconds] = useState(25 * 60)
@@ -96,16 +97,21 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
   const handleGenerateSummary = async () => {
     if (!selectedDocId) return
     setIsGeneratingSummary(true)
+    setToolError(null)
     try {
       const res = await fetch('/api/study-tools/summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ documentId: selectedDocId }),
       })
-      if (res.ok) {
-        const json = await res.json()
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.summary) {
         setSummary(json.summary)
+      } else {
+        setToolError(json?.error || 'Failed to generate summary.')
       }
+    } catch {
+      setToolError('Network error while generating summary.')
     } finally {
       setIsGeneratingSummary(false)
     }
@@ -115,16 +121,21 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
   const handleGenerateMindMap = async () => {
     if (!selectedDocId) return
     setIsGeneratingMindMap(true)
+    setToolError(null)
     try {
       const res = await fetch('/api/study-tools/mindmap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ documentId: selectedDocId }),
       })
-      if (res.ok) {
-        const json = await res.json()
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.mindMap) {
         setMindMap(json.mindMap)
+      } else {
+        setToolError(json?.error || 'Failed to generate mind map.')
       }
+    } catch {
+      setToolError('Network error while generating mind map.')
     } finally {
       setIsGeneratingMindMap(false)
     }
@@ -134,6 +145,7 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
   const handleGeneratePlan = async () => {
     if (!selectedDocId || !examDate) return
     setIsGeneratingPlan(true)
+    setToolError(null)
     try {
       const res = await fetch('/api/study-tools/plan', {
         method: 'POST',
@@ -144,10 +156,14 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
           hoursPerDay,
         }),
       })
-      if (res.ok) {
-        const json = await res.json()
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.plan) {
         setStudyPlan(json.plan)
+      } else {
+        setToolError(json?.error || 'Failed to generate study plan.')
       }
+    } catch {
+      setToolError('Network error while generating study plan.')
     } finally {
       setIsGeneratingPlan(false)
     }
@@ -325,6 +341,16 @@ export function StudyToolsView({ documents, activeDocumentId }: StudyToolsViewPr
           <span>Pomodoro Timer</span>
         </button>
       </div>
+
+      {toolError && (
+        <div
+          role="alert"
+          className="px-4 py-3 rounded-xl text-sm font-medium border"
+          style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger)', borderColor: 'var(--danger)' }}
+        >
+          {toolError}
+        </div>
+      )}
 
       {/* Tab 1: One-Page Summary */}
       {activeTab === 'summary' && (

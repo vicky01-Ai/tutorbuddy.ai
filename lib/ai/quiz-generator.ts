@@ -1,6 +1,6 @@
-import { generateText } from 'ai'
-import { getLLMModel } from '@/lib/ai/provider'
+import { generateUnifiedText } from '@/lib/ai/provider'
 import { buildDocumentContextXml, type DocumentContextPage } from '@/lib/ai/prompts'
+import { parseAiJsonWithSchema, selectPromptPages } from '@/lib/ai/json-helper'
 import {
   generatedQuizPayloadSchema,
   type GeneratedQuizPayload,
@@ -16,7 +16,8 @@ export async function generateQuizWithRetry(
   questionCount: number,
   weakTopics?: string[]
 ): Promise<{ success: boolean; data?: GeneratedQuizPayload; error?: string }> {
-  const contextXml = buildDocumentContextXml(pages)
+  const sampledPages = selectPromptPages(pages, 24)
+  const contextXml = buildDocumentContextXml(sampledPages)
   const weakTopicInstruction =
     weakTopics && weakTopics.length > 0
       ? `CRITICAL EMPHASIS: Focus questions heavily on the student's weak topics: ${weakTopics.join(', ')}.`
@@ -33,14 +34,14 @@ INSTRUCTIONS:
 3. Answer strictly based on the document content above.
 4. Each question must include:
    - "id": a unique string (e.g. "q1", "q2")
-   - "question": clear question prompt
-   - "options": an array of exactly 4 strings (options A, B, C, D)
-   - "correctOption": the 0-based index (0, 1, 2, or 3) of the correct option
-   - "explanation": thorough teacher explanation of the concept
+   - "question": clear question prompt (at least 5 chars)
+   - "options": an array of exactly 4 non-empty strings (options A, B, C, D)
+   - "correctOption": the 0-based integer index (0, 1, 2, or 3) of the correct option
+   - "explanation": thorough teacher explanation of the concept (at least 5 chars)
    - "whyCorrect": explicit explanation of why the correct option is right
    - "whyIncorrect": explanation of why the distractor options are incorrect
    - "topic": concise subject topic (e.g. "Cellular Respiration", "Kreb's Cycle", "Osmosis")
-   - "sourcePage": the exact page number from the document where this fact is found
+   - "sourcePage": positive integer page number from the document where this fact is found (>= 1)
 5. Return ONLY a valid JSON object with the following schema:
 {
   "title": "${documentName} - Quiz",
@@ -65,23 +66,16 @@ INSTRUCTIONS:
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const llm = getLLMModel()
-      const { text } = await generateText({
-        model: llm.model,
+      const { text } = await generateUnifiedText({
         prompt: currentPrompt,
       })
 
-      // Strip markdown code fences if model returned ```json ... ```
-      const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*$/gi, '').trim()
-      const parsedJson = JSON.parse(cleaned)
-
-      const validation = generatedQuizPayloadSchema.safeParse(parsedJson)
-      if (validation.success) {
-        return { success: true, data: validation.data }
+      const result = parseAiJsonWithSchema(text, generatedQuizPayloadSchema)
+      if (result.success) {
+        return { success: true, data: result.data }
       }
 
-      // Retry with validation feedback
-      currentPrompt = `${basePrompt}\n\nATTEMPT ${attempt} FAILED VALIDATION: ${validation.error.message}. Please generate strictly conforming JSON.`
+      currentPrompt = `${basePrompt}\n\nATTEMPT ${attempt} FAILED VALIDATION: ${result.error}. Please generate strictly conforming JSON.`
     } catch (err: unknown) {
       if (attempt === MAX_RETRIES) {
         const msg = err instanceof Error ? err.message : 'Failed to generate quiz.'
