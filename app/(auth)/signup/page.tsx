@@ -1,18 +1,56 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { signup } from '@/app/actions/auth'
-import { OtpVerifyStep } from '@/components/auth/OtpVerifyStep'
+import { OtpVerification } from '@/components/auth/OtpVerification'
 import { OwlLogo } from '@/components/ui/OwlLogo'
 import { Eye, EyeSlash } from '@phosphor-icons/react'
 
+const PENDING_EMAIL_STORAGE_KEY = 'pendingVerificationEmail'
+
 export default function SignupPage() {
+  const [step, setStep] = useState<'form' | 'verify'>('form')
   const [error, setError] = useState<string | null>(null)
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null)
-  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
+  const [pendingEmail, setPendingEmail] = useState<string>('')
   const [showPassword, setShowPassword] = useState(false)
   const [isPending, startTransition] = useTransition()
+
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      try {
+        const savedEmail = window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)
+        if (savedEmail) {
+          setPendingEmail(savedEmail)
+          setStep('verify')
+        }
+      } catch {
+        // Ignore sessionStorage availability errors
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const clearPendingEmail = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(PENDING_EMAIL_STORAGE_KEY)
+    } catch {
+      // Ignore sessionStorage availability errors
+    }
+  }, [])
+
+  const handleBackToForm = useCallback(() => {
+    clearPendingEmail()
+    setStep('form')
+    setPendingEmail('')
+    setVerifyNotice(null)
+    setError(null)
+  }, [clearPendingEmail])
 
   async function handleSubmit(formData: FormData) {
     if (isPending) return
@@ -23,10 +61,16 @@ export default function SignupPage() {
       if (result?.requiresEmailVerification) {
         const emailValue =
           result.email ?? String(formData.get('email') ?? '').trim()
+        try {
+          window.sessionStorage.setItem(PENDING_EMAIL_STORAGE_KEY, emailValue)
+        } catch {
+          // Ignore sessionStorage availability errors
+        }
         setPendingEmail(emailValue)
         setVerifyNotice(
           result.message ?? 'We sent a verification code to your email.'
         )
+        setStep('verify')
         return
       }
       if (result?.error) setError(result.error)
@@ -46,16 +90,13 @@ export default function SignupPage() {
         </div>
 
         <div className="rounded-2xl p-8 shadow-sm" style={{ backgroundColor: '#fff' }}>
-          {pendingEmail ? (
-            <OtpVerifyStep
+          {step === 'verify' && pendingEmail ? (
+            <OtpVerification
               email={pendingEmail}
               initialMessage={verifyNotice}
-              backLabel="Back to sign up"
-              onBack={() => {
-                setPendingEmail(null)
-                setVerifyNotice(null)
-                setError(null)
-              }}
+              onSuccess={clearPendingEmail}
+              onBack={handleBackToForm}
+              backLabel="Change email"
             />
           ) : (
             <>

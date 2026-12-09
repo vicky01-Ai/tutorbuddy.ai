@@ -91,9 +91,12 @@ describe('verifyOtpSchema', () => {
     ).toBe(true)
   })
 
-  it('rejects empty, non-digit, or >10-digit tokens', () => {
+  it('rejects empty, <6-digit, non-digit, or >10-digit tokens', () => {
     expect(
       verifyOtpSchema.safeParse({ email: 'user@example.com', token: '' }).success
+    ).toBe(false)
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '12345' }).success
     ).toBe(false)
     expect(
       verifyOtpSchema.safeParse({ email: 'user@example.com', token: '12ab56' }).success

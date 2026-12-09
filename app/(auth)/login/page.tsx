@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { login } from '@/app/actions/auth'
-import { OtpVerifyStep } from '@/components/auth/OtpVerifyStep'
+import { OtpVerification } from '@/components/auth/OtpVerification'
 import { OwlLogo } from '@/components/ui/OwlLogo'
 import { Eye, EyeSlash } from '@phosphor-icons/react'
 
@@ -81,11 +81,18 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <div className="rounded-2xl p-8 shadow-sm" style={{ backgroundColor: '#fff' }}>
             {unconfirmedEmail ? (
-              <OtpVerifyStep
+              <OtpVerification
                 email={unconfirmedEmail}
                 initialMessage={verifyNotice}
                 initialError={verifyError}
                 backLabel="Back to log in"
+                onSuccess={() => {
+                  try {
+                    window.sessionStorage.removeItem('pendingVerificationEmail')
+                  } catch {
+                    // Ignore sessionStorage availability errors
+                  }
+                }}
                 onBack={() => {
                   setUnconfirmedEmail(null)
                   setVerifyNotice(null)

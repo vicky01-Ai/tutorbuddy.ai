@@ -32,7 +32,7 @@ export const verifyOtpSchema = z.object({
   token: z
     .string()
     .trim()
-    .regex(/^\d{1,10}$/, 'Verification code must be 1 to 10 digits'),
+    .regex(/^\d{6,10}$/, 'Verification code must be 6 to 10 digits'),
 })
 
 export type LoginInput = z.infer<typeof loginSchema>

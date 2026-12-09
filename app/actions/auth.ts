@@ -7,13 +7,12 @@ import {
   loginSchema,
   signupSchema,
   forgotPasswordSchema,
-  verifyOtpSchema,
 } from '@/lib/schemas/auth'
 
 // Generic error message to prevent user enumeration
 const AUTH_ERROR_MESSAGE = 'Invalid email or password. Please try again.'
 const ALREADY_REGISTERED_MESSAGE =
-  'This email may already be registered. Try logging in.'
+  'This email is already registered. Please log in.'
 
 export type LoginActionResult = {
   error?: string
@@ -27,12 +26,6 @@ export type SignupActionResult = {
   success?: boolean
   requiresEmailVerification?: boolean
   email?: string
-  message?: string
-}
-
-export type OtpActionResult = {
-  error?: string
-  success?: boolean
   message?: string
 }
 
@@ -69,11 +62,17 @@ export async function login(formData: FormData): Promise<LoginActionResult> {
         })
       }
 
+      const isRateLimited =
+        resendError?.status === 429 ||
+        /rate|limit|too many|seconds|after \d+/i.test(resendError?.message ?? '')
+
       return {
         requiresEmailVerification: true,
         email: parsed.data.email,
         error: resendError
-          ? 'Your email is not confirmed yet. Could not resend code automatically — click Resend code below.'
+          ? isRateLimited
+            ? 'Your email is not confirmed yet. Too many code requests — please wait a minute before requesting a new code.'
+            : 'Your email is not confirmed yet. Could not resend code automatically — click Resend code below.'
           : undefined,
         message: resendError
           ? undefined
@@ -154,74 +153,6 @@ export async function signup(formData: FormData): Promise<SignupActionResult> {
 
   revalidatePath('/', 'layout')
   redirect('/dashboard')
-}
-
-export async function verifyEmailOtp(input: {
-  email: string
-  token: string
-}): Promise<OtpActionResult> {
-  const parsed = verifyOtpSchema.safeParse({
-    email: input.email.trim(),
-    token: input.token.trim(),
-  })
-
-  if (!parsed.success) {
-    return {
-      error:
-        parsed.error.issues[0]?.message ??
-        'Please enter the numeric verification code from your email.',
-    }
-  }
-
-  const supabase = await createClient()
-  const { error } = await supabase.auth.verifyOtp({
-    email: parsed.data.email,
-    token: parsed.data.token,
-    type: 'email',
-  })
-
-  if (error) {
-    console.error('[AUTH_VERIFY_OTP_ERROR]', {
-      message: error.message,
-      status: error.status,
-      code: error.code,
-    })
-    return {
-      error: 'Invalid or expired code. Please check the code and try again.',
-    }
-  }
-
-  revalidatePath('/', 'layout')
-  redirect('/dashboard')
-}
-
-export async function resendSignupOtp(email: string): Promise<OtpActionResult> {
-  const parsed = forgotPasswordSchema.safeParse({ email: email.trim() })
-  if (!parsed.success) {
-    return { error: 'Please provide a valid email address.' }
-  }
-
-  const supabase = await createClient()
-  const { error } = await supabase.auth.resend({
-    type: 'signup',
-    email: parsed.data.email,
-  })
-
-  if (error) {
-    console.error('[AUTH_RESEND_OTP_ERROR]', {
-      message: error.message,
-      status: error.status,
-      code: error.code,
-    })
-    return {
-      error: 'Could not resend verification code. Please try again in a moment.',
-    }
-  }
-
-  return {
-    success: true,
-    message: 'A new verification code has been sent to your email.',
-  }
 }
 
 export async function logout() {
