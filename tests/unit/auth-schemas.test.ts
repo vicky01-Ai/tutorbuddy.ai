@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { loginSchema, signupSchema, forgotPasswordSchema } from '@/lib/schemas/auth'
+import {
+  loginSchema,
+  signupSchema,
+  forgotPasswordSchema,
+  verifyOtpSchema,
+} from '@/lib/schemas/auth'
 
 describe('loginSchema', () => {
   it('accepts valid login data', () => {
@@ -70,5 +75,31 @@ describe('forgotPasswordSchema', () => {
   it('rejects invalid email', () => {
     const result = forgotPasswordSchema.safeParse({ email: 'invalid' })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('verifyOtpSchema', () => {
+  it('accepts 6-digit, 8-digit, and up to 10-digit OTP strings with leading zeros', () => {
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '012345' }).success
+    ).toBe(true)
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: ' 00987654 ' }).success
+    ).toBe(true)
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '1234567890' }).success
+    ).toBe(true)
+  })
+
+  it('rejects empty, non-digit, or >10-digit tokens', () => {
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '' }).success
+    ).toBe(false)
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '12ab56' }).success
+    ).toBe(false)
+    expect(
+      verifyOtpSchema.safeParse({ email: 'user@example.com', token: '12345678901' }).success
+    ).toBe(false)
   })
 })
