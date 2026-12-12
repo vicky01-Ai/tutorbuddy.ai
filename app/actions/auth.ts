@@ -1,22 +1,28 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { verifyEmailDomain } from '@/lib/auth/email-server'
+import {
+  extractClientIp,
+  findAuthUserByEmail,
+  issueOtpChallenge,
+  savePendingSignup,
+} from '@/lib/auth/otp'
 import {
   loginSchema,
   signupSchema,
   forgotPasswordSchema,
 } from '@/lib/schemas/auth'
 
-// Generic error message to prevent user enumeration
 const AUTH_ERROR_MESSAGE = 'Invalid email or password. Please try again.'
 const ALREADY_REGISTERED_MESSAGE =
   'This email is already registered. Please log in.'
 
 export type LoginActionResult = {
   error?: string
-  requiresEmailVerification?: boolean
   email?: string
   message?: string
 }
@@ -26,6 +32,21 @@ export type SignupActionResult = {
   success?: boolean
   requiresEmailVerification?: boolean
   email?: string
+  expiresAt?: string
+  expiresInSeconds?: number
+  resendCooldownSeconds?: number
+  retryAfterSeconds?: number
+  message?: string
+}
+
+export type ForgotPasswordActionResult = {
+  error?: string
+  success?: boolean
+  email?: string
+  expiresAt?: string
+  expiresInSeconds?: number
+  resendCooldownSeconds?: number
+  retryAfterSeconds?: number
   message?: string
 }
 
@@ -41,50 +62,27 @@ export async function login(formData: FormData): Promise<LoginActionResult> {
     return { error: AUTH_ERROR_MESSAGE }
   }
 
+  const normalizedEmail = parsed.data.email
   const supabase = await createClient()
   const { error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
+    email: normalizedEmail,
     password: parsed.data.password,
   })
 
   if (error) {
-    if (error.code === 'email_not_confirmed') {
-      const { error: resendError } = await supabase.auth.resend({
-        type: 'signup',
-        email: parsed.data.email,
-      })
-
-      if (resendError) {
-        console.error('[AUTH_LOGIN_RESEND_OTP_ERROR]', {
-          message: resendError.message,
-          status: resendError.status,
-          code: resendError.code,
-        })
-      }
-
-      const isRateLimited =
-        resendError?.status === 429 ||
-        /rate|limit|too many|seconds|after \d+/i.test(resendError?.message ?? '')
-
-      return {
-        requiresEmailVerification: true,
-        email: parsed.data.email,
-        error: resendError
-          ? isRateLimited
-            ? 'Your email is not confirmed yet. Too many code requests — please wait a minute before requesting a new code.'
-            : 'Your email is not confirmed yet. Could not resend code automatically — click Resend code below.'
-          : undefined,
-        message: resendError
-          ? undefined
-          : 'Your email is not confirmed yet. We sent a new verification code to your email.',
-      }
-    }
-
     console.error('[AUTH_LOGIN_ERROR]', {
       message: error.message,
       status: error.status,
       code: error.code,
     })
+
+    if (error.code === 'email_not_confirmed') {
+      return {
+        error:
+          'Your email address is not verified yet. Please complete signup verification or sign in with Google.',
+      }
+    }
+
     return { error: AUTH_ERROR_MESSAGE }
   }
 
@@ -106,53 +104,57 @@ export async function signup(formData: FormData): Promise<SignupActionResult> {
     return { error: firstError ?? 'Please check your input and try again.' }
   }
 
-  const supabase = await createClient()
-  const { data, error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: { display_name: parsed.data.displayName },
-    },
-  })
+  const normalizedEmail = parsed.data.email
 
-  if (error) {
-    console.error('[AUTH_SIGNUP_ERROR]', {
-      message: error.message,
-      status: error.status,
-      code: error.code,
-    })
-
-    if (
-      error.code === 'user_already_exists' ||
-      error.message.toLowerCase().includes('already registered')
-    ) {
-      return { error: ALREADY_REGISTERED_MESSAGE }
+  // 1. Verify email domain syntax, disposable blocklist, and DNS MX records
+  const domainCheck = await verifyEmailDomain(normalizedEmail)
+  if (!domainCheck.valid) {
+    return {
+      error: domainCheck.error ?? 'Please enter a valid email address.',
     }
-
-    return { error: 'Could not create account. Please try again.' }
   }
 
-  // Supabase returns a user with empty identities (and no error) if already registered when email confirmation is enabled
-  if (
-    data?.user &&
-    Array.isArray(data.user.identities) &&
-    data.user.identities.length === 0
-  ) {
+  // 2. Prevent duplicates case-insensitively before creating pending signup or sending OTP
+  const existingUser = await findAuthUserByEmail(normalizedEmail)
+  if (existingUser) {
     return { error: ALREADY_REGISTERED_MESSAGE }
   }
 
-  if (data?.user && !data?.session) {
-    console.log('[AUTH_SIGNUP_NOTICE] User created, awaiting email OTP verification.')
+  // 3. Save pending signup (active user is NOT created in auth.users until OTP verification)
+  const pendingResult = await savePendingSignup({
+    email: normalizedEmail,
+    displayName: parsed.data.displayName,
+    password: parsed.data.password,
+  })
+  if (pendingResult.error) {
+    return { error: pendingResult.error }
+  }
+
+  // 4. Generate, hash, store (5-min expiry), rate-limit, and email OTP
+  const headerStore = await headers()
+  const clientIp = extractClientIp(headerStore)
+  const otpResult = await issueOtpChallenge({
+    email: normalizedEmail,
+    purpose: 'signup',
+    clientIp,
+  })
+
+  if (!otpResult.success) {
     return {
-      success: true,
-      requiresEmailVerification: true,
-      email: parsed.data.email,
-      message: 'We sent a verification code to your email.',
+      error: otpResult.error ?? 'Could not send verification code. Please try again.',
+      retryAfterSeconds: otpResult.retryAfterSeconds,
     }
   }
 
-  revalidatePath('/', 'layout')
-  redirect('/dashboard')
+  return {
+    success: true,
+    requiresEmailVerification: true,
+    email: otpResult.email,
+    expiresAt: otpResult.expiresAt,
+    expiresInSeconds: otpResult.expiresInSeconds,
+    resendCooldownSeconds: otpResult.resendCooldownSeconds,
+    message: 'We sent a 6-digit verification code to your email.',
+  }
 }
 
 export async function logout() {
@@ -162,7 +164,9 @@ export async function logout() {
   redirect('/login')
 }
 
-export async function forgotPassword(formData: FormData) {
+export async function forgotPassword(
+  formData: FormData
+): Promise<ForgotPasswordActionResult> {
   const raw = { email: formData.get('email') }
   const parsed = forgotPasswordSchema.safeParse(raw)
 
@@ -170,11 +174,42 @@ export async function forgotPassword(formData: FormData) {
     return { error: 'Please enter a valid email address.' }
   }
 
-  const supabase = await createClient()
-  // Always return success to prevent email enumeration
-  await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'}/auth/reset-password`,
+  const normalizedEmail = parsed.data.email
+  const domainCheck = await verifyEmailDomain(normalizedEmail)
+  if (!domainCheck.valid) {
+    return {
+      error: domainCheck.error ?? 'Please enter a valid email address.',
+    }
+  }
+
+  const existingUser = await findAuthUserByEmail(normalizedEmail)
+  if (!existingUser) {
+    return {
+      error: 'No account found with this email address. Please check your email or sign up.',
+    }
+  }
+
+  const headerStore = await headers()
+  const clientIp = extractClientIp(headerStore)
+  const otpResult = await issueOtpChallenge({
+    email: normalizedEmail,
+    purpose: 'password_reset',
+    clientIp,
   })
 
-  return { success: 'If an account exists, you will receive a reset email.' }
+  if (!otpResult.success) {
+    return {
+      error: otpResult.error ?? 'Could not send reset code. Please try again.',
+      retryAfterSeconds: otpResult.retryAfterSeconds,
+    }
+  }
+
+  return {
+    success: true,
+    email: otpResult.email,
+    expiresAt: otpResult.expiresAt,
+    expiresInSeconds: otpResult.expiresInSeconds,
+    resendCooldownSeconds: otpResult.resendCooldownSeconds,
+    message: 'We sent a 6-digit password reset code to your email.',
+  }
 }

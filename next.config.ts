@@ -18,7 +18,7 @@ const sharedTunnelOrigins = [
 ]
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['unpdf', 'pdfjs-dist'],
+  serverExternalPackages: ['unpdf', 'pdfjs-dist', 'nodemailer'],
   allowedDevOrigins: [
     'localhost',
     '127.0.0.1',

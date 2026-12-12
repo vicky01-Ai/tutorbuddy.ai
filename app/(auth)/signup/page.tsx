@@ -3,17 +3,22 @@
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { signup } from '@/app/actions/auth'
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton'
 import { OtpVerification } from '@/components/auth/OtpVerification'
 import { OwlLogo } from '@/components/ui/OwlLogo'
+import { isValidEmailSyntax, normalizeEmail } from '@/lib/auth/email'
 import { Eye, EyeSlash } from '@phosphor-icons/react'
 
 const PENDING_EMAIL_STORAGE_KEY = 'pendingVerificationEmail'
+const PENDING_EXPIRES_STORAGE_KEY = 'pendingVerificationExpiresAt'
 
 export default function SignupPage() {
   const [step, setStep] = useState<'form' | 'verify'>('form')
   const [error, setError] = useState<string | null>(null)
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null)
   const [pendingEmail, setPendingEmail] = useState<string>('')
+  const [pendingExpiresAt, setPendingExpiresAt] = useState<string | null>(null)
+  const [initialCooldown, setInitialCooldown] = useState<number>(0)
   const [showPassword, setShowPassword] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -22,9 +27,13 @@ export default function SignupPage() {
     queueMicrotask(() => {
       if (cancelled) return
       try {
-        const savedEmail = window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)
-        if (savedEmail) {
+        const savedEmail = normalizeEmail(
+          window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)
+        )
+        const savedExpiry = window.sessionStorage.getItem(PENDING_EXPIRES_STORAGE_KEY)
+        if (savedEmail && isValidEmailSyntax(savedEmail)) {
           setPendingEmail(savedEmail)
+          setPendingExpiresAt(savedExpiry)
           setStep('verify')
         }
       } catch {
@@ -39,6 +48,7 @@ export default function SignupPage() {
   const clearPendingEmail = useCallback(() => {
     try {
       window.sessionStorage.removeItem(PENDING_EMAIL_STORAGE_KEY)
+      window.sessionStorage.removeItem(PENDING_EXPIRES_STORAGE_KEY)
     } catch {
       // Ignore sessionStorage availability errors
     }
@@ -48,6 +58,8 @@ export default function SignupPage() {
     clearPendingEmail()
     setStep('form')
     setPendingEmail('')
+    setPendingExpiresAt(null)
+    setInitialCooldown(0)
     setVerifyNotice(null)
     setError(null)
   }, [clearPendingEmail])
@@ -56,19 +68,32 @@ export default function SignupPage() {
     if (isPending) return
     setError(null)
     setVerifyNotice(null)
+
+    const normalizedEmail = normalizeEmail(formData.get('email'))
+    formData.set('email', normalizedEmail)
+
+    if (!isValidEmailSyntax(normalizedEmail)) {
+      setError('Please enter a valid email address.')
+      return
+    }
+
     startTransition(async () => {
       const result = await signup(formData)
       if (result?.requiresEmailVerification) {
-        const emailValue =
-          result.email ?? String(formData.get('email') ?? '').trim()
+        const emailValue = normalizeEmail(result.email ?? normalizedEmail)
         try {
           window.sessionStorage.setItem(PENDING_EMAIL_STORAGE_KEY, emailValue)
+          if (result.expiresAt) {
+            window.sessionStorage.setItem(PENDING_EXPIRES_STORAGE_KEY, result.expiresAt)
+          }
         } catch {
           // Ignore sessionStorage availability errors
         }
         setPendingEmail(emailValue)
+        setPendingExpiresAt(result.expiresAt ?? null)
+        setInitialCooldown(result.resendCooldownSeconds ?? 60)
         setVerifyNotice(
-          result.message ?? 'We sent a verification code to your email.'
+          result.message ?? 'We sent a 6-digit verification code to your email.'
         )
         setStep('verify')
         return
@@ -93,7 +118,10 @@ export default function SignupPage() {
           {step === 'verify' && pendingEmail ? (
             <OtpVerification
               email={pendingEmail}
+              purpose="signup"
               initialMessage={verifyNotice}
+              initialExpiresAt={pendingExpiresAt}
+              initialCooldownSeconds={initialCooldown}
               onSuccess={clearPendingEmail}
               onBack={handleBackToForm}
               backLabel="Change email"
@@ -116,6 +144,19 @@ export default function SignupPage() {
                   {error}
                 </div>
               )}
+
+              <GoogleSignInButton disabled={isPending} />
+
+              <div className="relative my-5">
+                <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                  <div className="w-full border-t" style={{ borderColor: '#DEE1E8' }} />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="px-3 font-medium" style={{ backgroundColor: '#fff', color: '#8A94A6' }}>
+                    or sign up with email
+                  </span>
+                </div>
+              </div>
 
               <form action={handleSubmit} className="space-y-4">
                 <div>
@@ -142,7 +183,10 @@ export default function SignupPage() {
                     className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all"
                     style={{ border: '1px solid #DEE1E8', color: '#08101B', backgroundColor: '#fff' }}
                     onFocus={e => (e.target.style.borderColor = '#2366F2')}
-                    onBlur={e => (e.target.style.borderColor = '#DEE1E8')}
+                    onBlur={e => {
+                      e.target.style.borderColor = '#DEE1E8'
+                      e.target.value = normalizeEmail(e.target.value)
+                    }}
                   />
                 </div>
 
@@ -155,7 +199,7 @@ export default function SignupPage() {
                       id="password" name="password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password" required
-                      placeholder="Min 8 chars, 1 uppercase, 1 number"
+                      placeholder="Min 8 chars, upper, lower, number"
                       className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all pr-11"
                       style={{ border: '1px solid #DEE1E8', color: '#08101B', backgroundColor: '#fff' }}
                       onFocus={e => (e.target.style.borderColor = '#2366F2')}
@@ -194,7 +238,7 @@ export default function SignupPage() {
                   className="w-full py-3 rounded-xl text-white font-semibold text-sm transition-all"
                   style={{ backgroundColor: isPending ? '#6B9BFF' : '#2366F2', cursor: isPending ? 'not-allowed' : 'pointer' }}
                 >
-                  {isPending ? 'Creating account...' : 'Create Account'}
+                  {isPending ? 'Sending code...' : 'Create Account'}
                 </button>
               </form>
 

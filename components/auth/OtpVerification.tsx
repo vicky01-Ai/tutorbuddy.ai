@@ -2,59 +2,69 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, EnvelopeSimple, SpinnerGap } from '@phosphor-icons/react'
-import { createClient } from '@/lib/supabase/client'
+import { ArrowLeft, Clock, EnvelopeSimple, SpinnerGap } from '@phosphor-icons/react'
+import { normalizeEmail } from '@/lib/auth/email'
 
+const DEFAULT_EXPIRY_SECONDS = 5 * 60
 const RESEND_COOLDOWN_SECONDS = 60
 const MIN_OTP_LENGTH = 6
 const MAX_OTP_LENGTH = 10
-const AUTO_SUBMIT_PASTE_LENGTH = 8
+const AUTO_SUBMIT_PASTE_LENGTH = 6
 const POST_VERIFICATION_ROUTE = '/dashboard'
 
 export interface OtpVerificationProps {
   email: string
+  purpose?: 'signup' | 'password_reset'
   initialMessage?: string | null
   initialError?: string | null
+  initialExpiresAt?: string | null
+  initialCooldownSeconds?: number
   onSuccess?: () => void
+  onVerified?: (payload: { email: string; resetToken?: string }) => void
   onBack?: () => void
   backLabel?: string
 }
 
-function isRateLimitError(err: { status?: number; message?: string; code?: string }): boolean {
-  return (
-    err.status === 429 ||
-    err.code === 'over_email_send_rate_limit' ||
-    err.code === 'over_request_rate_limit' ||
-    /rate|limit|too many|once every|seconds/i.test(err.message ?? '')
-  )
+function computeRemainingSeconds(expiresAt?: string | null): number {
+  if (!expiresAt) return DEFAULT_EXPIRY_SECONDS
+  const diff = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000)
+  return Number.isFinite(diff) ? Math.max(0, diff) : DEFAULT_EXPIRY_SECONDS
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds)
+  const mins = Math.floor(safe / 60)
+  const secs = safe % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
 export function OtpVerification({
   email,
+  purpose = 'signup',
   initialMessage = null,
   initialError = null,
+  initialExpiresAt = null,
+  initialCooldownSeconds = 0,
   onSuccess,
+  onVerified,
   onBack,
   backLabel = 'Change email',
 }: OtpVerificationProps) {
   const router = useRouter()
-  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const isSubmittingRef = useRef(false)
+  const normalizedEmail = normalizeEmail(email)
 
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(initialError)
   const [notice, setNotice] = useState<string | null>(initialMessage)
-  const [cooldown, setCooldown] = useState(0)
+  const [cooldown, setCooldown] = useState(Math.max(0, initialCooldownSeconds))
+  const [expiryRemaining, setExpiryRemaining] = useState(() =>
+    computeRemainingSeconds(initialExpiresAt)
+  )
+  const [isLocked, setIsLocked] = useState(false)
   const [isVerifying, setIsVerifying] = useState(false)
   const [isResending, setIsResending] = useState(false)
-
-  const getSupabase = useCallback(() => {
-    if (!supabaseRef.current) {
-      supabaseRef.current = createClient()
-    }
-    return supabaseRef.current
-  }, [])
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -68,14 +78,29 @@ export function OtpVerification({
     return () => window.clearInterval(timer)
   }, [cooldown])
 
+  useEffect(() => {
+    if (expiryRemaining <= 0) return
+    const timer = window.setInterval(() => {
+      setExpiryRemaining((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [expiryRemaining])
+
   const trimmedCode = code.trim()
+  const isExpired = expiryRemaining <= 0
   const isBusy = isVerifying || isResending
-  const canVerify = trimmedCode.length >= MIN_OTP_LENGTH && !isBusy
+  const canVerify =
+    trimmedCode.length >= MIN_OTP_LENGTH && !isBusy && !isExpired && !isLocked
 
   const submitOtp = useCallback(
     async (rawToken: string) => {
       const normalizedToken = rawToken.trim()
-      if (normalizedToken.length < MIN_OTP_LENGTH || isSubmittingRef.current) {
+      if (
+        normalizedToken.length < MIN_OTP_LENGTH ||
+        isSubmittingRef.current ||
+        isExpired ||
+        isLocked
+      ) {
         return
       }
 
@@ -85,33 +110,52 @@ export function OtpVerification({
       setIsVerifying(true)
 
       try {
-        const supabase = getSupabase()
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          email: email.trim(),
-          token: normalizedToken,
-          type: 'email',
+        const response = await fetch('/api/auth/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            token: normalizedToken,
+            purpose,
+          }),
         })
 
-        if (verifyError) {
-          setError(
-            isRateLimitError(verifyError)
-              ? 'Too many verification attempts. Please wait a minute and try again.'
-              : 'Invalid or expired code. Please try again.'
-          )
+        const data = (await response.json().catch(() => ({}))) as {
+          success?: boolean
+          error?: string
+          locked?: boolean
+          expired?: boolean
+          resetToken?: string
+          redirectTo?: string
+          email?: string
+        }
+
+        if (!response.ok || !data.success) {
+          if (data.locked) setIsLocked(true)
+          if (data.expired) setExpiryRemaining(0)
+          setError(data.error ?? 'Invalid or expired verification code. Please try again.')
+          return
+        }
+
+        if (purpose === 'password_reset') {
+          onVerified?.({
+            email: data.email ?? normalizedEmail,
+            resetToken: data.resetToken,
+          })
           return
         }
 
         onSuccess?.()
-        router.replace(POST_VERIFICATION_ROUTE)
+        router.replace(data.redirectTo || POST_VERIFICATION_ROUTE)
         router.refresh()
       } catch {
-        setError('Invalid or expired code. Please try again.')
+        setError('Could not verify code. Please check your connection and try again.')
       } finally {
         isSubmittingRef.current = false
         setIsVerifying(false)
       }
     },
-    [email, getSupabase, onSuccess, router]
+    [isExpired, isLocked, normalizedEmail, onSuccess, onVerified, purpose, router]
   )
 
   const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -132,7 +176,12 @@ export function OtpVerification({
     setCode(pastedDigits)
     if (error) setError(null)
 
-    if (pastedDigits.length === AUTO_SUBMIT_PASTE_LENGTH && !isBusy) {
+    if (
+      pastedDigits.length >= AUTO_SUBMIT_PASTE_LENGTH &&
+      !isBusy &&
+      !isExpired &&
+      !isLocked
+    ) {
       void submitOtp(pastedDigits)
     }
   }
@@ -150,23 +199,37 @@ export function OtpVerification({
     setIsResending(true)
 
     try {
-      const supabase = getSupabase()
-      const { error: resendError } = await supabase.auth.resend({
-        type: 'signup',
-        email: email.trim(),
+      const response = await fetch('/api/auth/otp/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          purpose,
+        }),
       })
 
-      if (resendError) {
-        setError(
-          isRateLimitError(resendError)
-            ? 'Please wait a bit before requesting another verification code.'
-            : 'Could not resend verification code. Please try again.'
-        )
+      const data = (await response.json().catch(() => ({}))) as {
+        success?: boolean
+        error?: string
+        expiresAt?: string
+        resendCooldownSeconds?: number
+        retryAfterSeconds?: number
+      }
+
+      if (!response.ok || !data.success) {
+        if (typeof data.retryAfterSeconds === 'number' && data.retryAfterSeconds > 0) {
+          setCooldown(Math.min(RESEND_COOLDOWN_SECONDS, data.retryAfterSeconds))
+        }
+        setError(data.error ?? 'Could not resend verification code. Please try again.')
         return
       }
 
-      setNotice('A new code has been sent')
-      setCooldown(RESEND_COOLDOWN_SECONDS)
+      setCode('')
+      setIsLocked(false)
+      setExpiryRemaining(computeRemainingSeconds(data.expiresAt))
+      setCooldown(data.resendCooldownSeconds ?? RESEND_COOLDOWN_SECONDS)
+      setNotice('A new verification code has been sent')
+      inputRef.current?.focus()
     } catch {
       setError('Could not resend verification code. Please try again.')
     } finally {
@@ -184,14 +247,31 @@ export function OtpVerification({
           <EnvelopeSimple size={24} weight="duotone" />
         </div>
         <h2 className="text-2xl font-bold" style={{ color: '#08101B' }}>
-          Verify your email
+          {purpose === 'password_reset' ? 'Enter reset code' : 'Verify your email'}
         </h2>
         <p className="text-sm mt-1.5" style={{ color: '#515A6B' }}>
-          We sent a verification code to{' '}
+          We sent a 6-digit verification code to{' '}
           <span className="font-semibold break-all" style={{ color: '#08101B' }}>
-            {email}
+            {normalizedEmail}
           </span>
         </p>
+
+        {/* Live OTP Expiration Timer */}
+        <div
+          data-testid="otp-expiry-timer"
+          className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+          style={{
+            backgroundColor: isExpired ? '#FDE8E5' : '#EEF4FF',
+            color: isExpired ? '#D64545' : '#2366F2',
+          }}
+        >
+          <Clock size={14} />
+          {isExpired ? (
+            <span>Code expired — request a new code</span>
+          ) : (
+            <span>Code expires in {formatCountdown(expiryRemaining)}</span>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -244,10 +324,10 @@ export function OtpVerification({
             value={code}
             onChange={handleCodeChange}
             onPaste={handlePaste}
-            placeholder="Enter code from email"
+            placeholder="Enter 6-digit code"
             aria-label="Verification Code"
-            disabled={isBusy}
-            className="w-full px-4 py-3 rounded-xl text-base font-semibold tracking-[0.25em] text-center outline-none transition-all"
+            disabled={isBusy || isLocked}
+            className="w-full px-4 py-3 rounded-xl text-base font-semibold tracking-[0.25em] text-center outline-none transition-all disabled:opacity-60"
             style={{
               border: '1px solid #DEE1E8',
               backgroundColor: '#fff',
@@ -257,7 +337,7 @@ export function OtpVerification({
             onBlur={(e) => (e.target.style.borderColor = '#DEE1E8')}
           />
           <p className="text-xs mt-1.5 text-center" style={{ color: '#515A6B' }}>
-            Enter the 6–10 digit code from your inbox or spam folder.
+            Enter the 6-digit code from your inbox or spam folder.
           </p>
         </div>
 
@@ -275,6 +355,8 @@ export function OtpVerification({
               <SpinnerGap size={18} className="animate-spin" />
               Verifying...
             </>
+          ) : purpose === 'password_reset' ? (
+            'Verify Code'
           ) : (
             'Verify Email'
           )}
